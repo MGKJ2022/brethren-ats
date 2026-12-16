@@ -110,3 +110,9 @@ create policy "temporary open access - candidates" on candidates
   for all using (true) with check (true);
 create policy "temporary open access - progress" on candidate_stage_progress
   for all using (true) with check (true);
+
+-- Same temporary openness for the "resumes" storage bucket — needed so the
+-- app's upload feature works before a login screen exists. Tighten this
+-- alongside the policies above once Supabase Auth is added.
+create policy "temporary open access - resumes storage" on storage.objects
+  for all using (bucket_id = 'resumes') with check (bucket_id = 'resumes');
