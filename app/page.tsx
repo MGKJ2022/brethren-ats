@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
-import { ACCENT, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL } from "@/lib/constants";
+import { ACCENT, ACCENT_BG, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL } from "@/lib/constants";
 import type { Job, Candidate, StageProgress } from "@/lib/types";
 import CandidateModal from "@/components/CandidateModal";
 
@@ -24,6 +24,7 @@ export default function Dashboard() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showNewJob, setShowNewJob] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [showUploadForJob, setShowUploadForJob] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [{ data: jobsData, error: jobsErr }, { data: candData, error: candErr }, { data: progData }] = await Promise.all([
@@ -94,27 +95,64 @@ export default function Dashboard() {
   const selectedCandidate = candidates.find((c) => c.id === selectedId);
   const selectedJob = jobs.find((j) => j.id === selectedCandidate?.job_id);
 
+  const deployedCount = candidates.filter((c) => c.stage === "deployment").length;
+  const notProceedCount = candidates.filter((c) => c.stage === "did_not_proceed").length;
+  const activeCount = candidates.length - deployedCount - notProceedCount;
+
   return (
-    <main style={{ maxWidth: 1040, margin: "0 auto", padding: "48px 32px 80px" }}>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 16, marginBottom: 24 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+    <main style={{ maxWidth: 1040, margin: "0 auto", padding: "32px 32px 80px" }}>
+      <div
+        style={{
+          background: `linear-gradient(135deg, ${ACCENT} 0%, #12294d 100%)`,
+          borderRadius: 16,
+          padding: "28px 32px",
+          marginBottom: 16,
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 16,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Brethren International Resource Staffing Inc. logo" style={{ width: 54, height: 54, objectFit: "contain" }} />
+          <img src="/logo.png" alt="Brethren International Resource Staffing Inc. logo" style={{ width: 58, height: 58, objectFit: "contain", background: "#fff", borderRadius: 12, padding: 4 }} />
           <div>
-            <div style={{ fontSize: 19, fontWeight: 700, color: ACCENT, lineHeight: 1.25 }}>Brethren International Resource Staffing Inc.</div>
-            <div style={{ fontSize: 13, color: "#868c98", marginTop: 3 }}>Recruitment &amp; deployment tracker</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "#fff", lineHeight: 1.25 }}>Brethren International Resource Staffing Inc.</div>
+            <div style={{ fontSize: 13, color: "rgba(255,255,255,0.75)", marginTop: 3 }}>Recruitment &amp; deployment tracker</div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button onClick={exportCsv} style={btnOutline}>Export CSV</button>
-          <Link href="/analytics" style={{ ...btnOutline, textDecoration: "none", display: "inline-block" }}>View analytics</Link>
-          <button onClick={() => setShowUpload(true)} style={btnOutline}>+ Add candidate</button>
-          <button onClick={() => setShowNewJob(true)} style={btnOutline}>+ New job type</button>
+          <button onClick={exportCsv} style={btnOnDark}>Export CSV</button>
+          <Link href="/analytics" style={{ ...btnOnDark, textDecoration: "none", display: "inline-block" }}>View analytics</Link>
+          <button onClick={() => setShowUpload(true)} style={btnOnDarkSolid}>+ Add candidate</button>
+          <button onClick={() => setShowNewJob(true)} style={btnOnDarkSolid}>+ New job type</button>
         </div>
       </div>
 
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+        {[
+          { label: "Job types", value: jobs.length },
+          { label: "Total applicants", value: candidates.length },
+          { label: "Active in pipeline", value: activeCount },
+          { label: "Deployed", value: deployedCount },
+        ].map((stat) => (
+          <div key={stat.label} style={{ ...card, flex: "1 1 150px", padding: "14px 18px" }}>
+            <div style={{ fontSize: 11, color: "#868c98", fontWeight: 600 }}>{stat.label}</div>
+            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4, color: ACCENT }}>{stat.value}</div>
+          </div>
+        ))}
+      </div>
+
       {jobs.length === 0 && (
-        <div style={card}><p style={{ color: "#868c98", margin: 0 }}>No job types yet. Click &quot;+ New job type&quot; to add your first one.</p></div>
+        <div style={{ ...card, textAlign: "center", padding: "40px 24px" }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>🗂️</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>No job types yet</div>
+          <p style={{ color: "#868c98", margin: "0 0 16px", fontSize: 13 }}>Create your first role to start tracking applicants against it.</p>
+          <button onClick={() => setShowNewJob(true)} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>
+            + New job type
+          </button>
+        </div>
       )}
 
       {jobs.map((job) => {
@@ -138,7 +176,14 @@ export default function Dashboard() {
               </div>
             </div>
             <div style={{ ...card, padding: 0, overflow: "hidden" }}>
-              {matched.length === 0 && <div style={{ padding: "14px 18px", fontSize: 13, color: "#a1a6b0" }}>No candidates yet.</div>}
+              {matched.length === 0 && (
+                <div style={{ padding: "22px 18px", textAlign: "center" }}>
+                  <div style={{ fontSize: 13, color: "#a1a6b0", marginBottom: 10 }}>No candidates yet for this role.</div>
+                  <button onClick={() => setShowUploadForJob(job.id)} style={{ fontSize: 12, fontWeight: 600, color: ACCENT, background: ACCENT_BG, border: "none", borderRadius: 7, padding: "7px 14px", cursor: "pointer" }}>
+                    + Add candidate for {job.title}
+                  </button>
+                </div>
+              )}
               {matched.map((c) => {
                 const badge = BADGE_TIER[tierOf(c.fit_score)];
                 const sm = stageMeta(c.stage);
@@ -180,11 +225,16 @@ export default function Dashboard() {
 
       {showNewJob && <NewJobDialog onClose={() => setShowNewJob(false)} onCreated={load} />}
       {showUpload && <AddCandidateDialog jobs={jobs} onClose={() => setShowUpload(false)} onAdded={load} />}
+      {showUploadForJob && (
+        <AddCandidateDialog jobs={jobs} initialJobId={showUploadForJob} onClose={() => setShowUploadForJob(null)} onAdded={load} />
+      )}
     </main>
   );
 }
 
 const btnOutline: CSSProperties = { fontSize: 14, fontWeight: 600, border: "1px solid #d9deea", borderRadius: 8, padding: "10px 16px", background: "#fff", cursor: "pointer", color: ACCENT };
+const btnOnDark: CSSProperties = { fontSize: 13, fontWeight: 600, border: "1px solid rgba(255,255,255,0.35)", borderRadius: 8, padding: "9px 14px", background: "rgba(255,255,255,0.1)", cursor: "pointer", color: "#fff" };
+const btnOnDarkSolid: CSSProperties = { fontSize: 13, fontWeight: 600, border: "none", borderRadius: 8, padding: "9px 14px", background: "#fff", cursor: "pointer", color: ACCENT };
 const card: CSSProperties = { background: "#fff", border: "1px solid #e1e5ee", borderRadius: 12, boxShadow: "0 1px 2px rgba(16,24,40,0.04)", padding: 24 };
 function sortBtn(active: boolean): CSSProperties {
   return { fontSize: 11, fontWeight: 600, padding: "4px 10px", borderRadius: 7, border: "1px solid #d9deea", cursor: "pointer", background: active ? ACCENT : "#fff", color: active ? "#fff" : "#51565e" };
@@ -225,8 +275,18 @@ function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   );
 }
 
-function AddCandidateDialog({ jobs, onClose, onAdded }: { jobs: Job[]; onClose: () => void; onAdded: () => void }) {
-  const [jobId, setJobId] = useState(jobs[0]?.id ?? "");
+function AddCandidateDialog({
+  jobs,
+  initialJobId,
+  onClose,
+  onAdded,
+}: {
+  jobs: Job[];
+  initialJobId?: string;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
+  const [jobId, setJobId] = useState(initialJobId ?? jobs[0]?.id ?? "");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [file, setFile] = useState<File | null>(null);
