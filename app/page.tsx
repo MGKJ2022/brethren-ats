@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { ACCENT, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL } from "@/lib/constants";
 import type { Job, Candidate, StageProgress } from "@/lib/types";
@@ -106,6 +107,7 @@ export default function Dashboard() {
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={exportCsv} style={btnOutline}>Export CSV</button>
+          <Link href="/analytics" style={{ ...btnOutline, textDecoration: "none", display: "inline-block" }}>View analytics</Link>
           <button onClick={() => setShowUpload(true)} style={btnOutline}>+ Add candidate</button>
           <button onClick={() => setShowNewJob(true)} style={btnOutline}>+ New job type</button>
         </div>
