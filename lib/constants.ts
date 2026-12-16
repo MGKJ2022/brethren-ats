@@ -1,0 +1,68 @@
+export const ACCENT = "#1c3f72";
+export const ACCENT_BG = "#e8edf6";
+export const GREEN = "#2f6b39";
+export const GREEN_BG = "#e8f3ea";
+
+export const STAGES: { key: string; label: string }[] = [
+  { key: "resume_collected", label: "Resume Collected" },
+  { key: "screening", label: "Screening & Sorting" },
+  { key: "orientation", label: "Orientation" },
+  { key: "medical", label: "Medical Examination" },
+  { key: "work_permit", label: "Work Permit Application" },
+  { key: "visa_appearance", label: "Visa Appearance" },
+  { key: "pdos", label: "PDOS" },
+  { key: "oec", label: "OEC Processing" },
+  { key: "final_briefing", label: "Final Briefing" },
+  { key: "deployment", label: "Flight / Deployment" },
+];
+export const STAGE_LABEL: Record<string, string> = Object.fromEntries(
+  STAGES.map((s) => [s.key, s.label])
+);
+STAGE_LABEL["did_not_proceed"] = "Did Not Proceed";
+export const MEDICAL_IDX = STAGES.findIndex((s) => s.key === "medical");
+
+export const COUNTRIES = [
+  "Afghanistan","Albania","Algeria","Andorra","Angola","Antigua and Barbuda","Argentina","Armenia","Australia","Austria",
+  "Azerbaijan","Bahamas","Bahrain","Bangladesh","Barbados","Belarus","Belgium","Belize","Benin","Bhutan",
+  "Bolivia","Bosnia and Herzegovina","Botswana","Brazil","Brunei","Bulgaria","Burkina Faso","Burundi","Cabo Verde","Cambodia",
+  "Cameroon","Canada","Central African Republic","Chad","Chile","China","Colombia","Comoros","Congo (Republic of the)","Congo (DRC)",
+  "Costa Rica","Croatia","Cuba","Cyprus","Czechia","Denmark","Djibouti","Dominica","Dominican Republic","Ecuador",
+  "Egypt","El Salvador","Equatorial Guinea","Eritrea","Estonia","Eswatini","Ethiopia","Fiji","Finland","France",
+  "Gabon","Gambia","Georgia","Germany","Ghana","Greece","Grenada","Guatemala","Guinea","Guinea-Bissau",
+  "Guyana","Haiti","Honduras","Hong Kong","Hungary","Iceland","India","Indonesia","Iran","Iraq",
+  "Ireland","Israel","Italy","Jamaica","Japan","Jordan","Kazakhstan","Kenya","Kiribati","Kosovo",
+  "Kuwait","Kyrgyzstan","Laos","Latvia","Lebanon","Lesotho","Liberia","Libya","Liechtenstein","Lithuania",
+  "Luxembourg","Macau","Madagascar","Malawi","Malaysia","Maldives","Mali","Malta","Marshall Islands","Mauritania",
+  "Mauritius","Mexico","Micronesia","Moldova","Monaco","Mongolia","Montenegro","Morocco","Mozambique","Myanmar",
+  "Namibia","Nauru","Nepal","Netherlands","New Zealand","Nicaragua","Niger","Nigeria","North Korea","North Macedonia",
+  "Norway","Oman","Pakistan","Palau","Palestine","Panama","Papua New Guinea","Paraguay","Peru","Philippines",
+  "Poland","Portugal","Qatar","Romania","Russia","Rwanda","Saint Kitts and Nevis","Saint Lucia","Saint Vincent and the Grenadines","Samoa",
+  "San Marino","Sao Tome and Principe","Saudi Arabia","Senegal","Serbia","Seychelles","Sierra Leone","Singapore","Slovakia","Slovenia",
+  "Solomon Islands","Somalia","South Africa","South Korea","South Sudan","Spain","Sri Lanka","Sudan","Suriname","Sweden",
+  "Switzerland","Syria","Taiwan","Tajikistan","Tanzania","Thailand","Timor-Leste","Togo","Tonga","Trinidad and Tobago",
+  "Tunisia","Turkey","Turkmenistan","Tuvalu","Uganda","Ukraine","United Arab Emirates","United Kingdom","United States","Uruguay",
+  "Uzbekistan","Vanuatu","Vatican City","Venezuela","Vietnam","Yemen","Zambia","Zimbabwe",
+];
+
+export function stageMeta(key: string) {
+  if (key === "did_not_proceed") return { bg: "#fdeceb", color: "#b3261e" };
+  if (key === "deployment") return { bg: GREEN_BG, color: GREEN };
+  if (key === "orientation") return { bg: "#fff6e0", color: "#9a6b00" };
+  if (key === "resume_collected" || key === "screening") return { bg: "#f1f2f4", color: "#51565e" };
+  return { bg: ACCENT_BG, color: ACCENT };
+}
+
+export function tierOf(score: number | null) {
+  if (score === null || score === undefined) return "poor";
+  if (score >= 80) return "high";
+  if (score >= 60) return "mid";
+  if (score >= 40) return "low";
+  return "poor";
+}
+
+export const BADGE_TIER: Record<string, { bg: string; color: string }> = {
+  high: { bg: GREEN_BG, color: GREEN },
+  mid: { bg: ACCENT_BG, color: ACCENT },
+  low: { bg: "#fff6e0", color: "#9a6b00" },
+  poor: { bg: "#fdeceb", color: "#b3261e" },
+};

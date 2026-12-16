@@ -1,5 +1,6 @@
 export const metadata = {
   title: "Brethren International Resource Staffing Inc.",
+  icons: { icon: "/logo.png" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

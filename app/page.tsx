@@ -1,48 +1,321 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { ACCENT, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL } from "@/lib/constants";
+import type { Job, Candidate, StageProgress } from "@/lib/types";
+import CandidateModal from "@/components/CandidateModal";
 
-export default async function Dashboard() {
-  const { data: jobs, error: jobsError } = await supabase
-    .from("jobs")
-    .select("id, title, status")
-    .order("created_at", { ascending: false });
+const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
+  OPEN: { bg: GREEN_BG, color: "#2f6b39" },
+  PAUSED: { bg: "#fff6e0", color: "#9a6b00" },
+  CLOSED: { bg: "#f1f2f4", color: "#868c98" },
+};
 
-  const { data: candidates, error: candidatesError } = await supabase
-    .from("candidates")
-    .select("id, full_name, job_id, fit_score, stage, country");
+export default function Dashboard() {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [progressMap, setProgressMap] = useState<Record<string, Record<string, StageProgress>>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<"fitScore" | "country">("fitScore");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showNewJob, setShowNewJob] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
 
-  if (jobsError || candidatesError) {
+  const load = useCallback(async () => {
+    const [{ data: jobsData, error: jobsErr }, { data: candData, error: candErr }, { data: progData }] = await Promise.all([
+      supabase.from("jobs").select("*").order("created_at", { ascending: false }),
+      supabase.from("candidates").select("*").order("created_at", { ascending: false }),
+      supabase.from("candidate_stage_progress").select("*"),
+    ]);
+
+    if (jobsErr || candErr) {
+      setLoadError((jobsErr || candErr)?.message ?? "Unknown error reaching Supabase.");
+      setLoading(false);
+      return;
+    }
+
+    setJobs(jobsData ?? []);
+    setCandidates(candData ?? []);
+    const grouped: Record<string, Record<string, StageProgress>> = {};
+    (progData ?? []).forEach((p: StageProgress) => {
+      grouped[p.candidate_id] = grouped[p.candidate_id] || {};
+      grouped[p.candidate_id][p.stage] = p;
+    });
+    setProgressMap(grouped);
+    setLoadError(null);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function exportCsv() {
+    const header = ["Full Name", "Email", "Country", "Job Title", "Fit Score", "Recommendation", "Stage", "Confirmed", "Folder Created"];
+    const esc = (v: unknown) => {
+      const s = String(v ?? "");
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = candidates.map((c) => {
+      const job = jobs.find((j) => j.id === c.job_id);
+      return [c.full_name, c.email, c.country, job?.title ?? "Unmatched", c.fit_score, c.recommendation, STAGE_LABEL[c.stage] ?? c.stage, c.confirmed ? "Yes" : "No", c.folder_created ? "Yes" : "No"];
+    });
+    const csv = [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "applicants.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (loading) {
+    return <main style={{ padding: 40 }}><p style={{ color: "#868c98" }}>Loading…</p></main>;
+  }
+
+  if (loadError) {
     return (
       <main style={{ padding: 40 }}>
-        <h1>Brethren International Resource Staffing Inc. — ATS</h1>
-        <p style={{ color: "#b3261e" }}>
-          Couldn&apos;t reach Supabase yet. Check that .env.local has the
-          right NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY,
-          and that supabase/schema.sql has been run on your project.
+        <h1>Brethren International Resource Staffing Inc.</h1>
+        <p style={{ color: "#b3261e" }}>Couldn&apos;t reach Supabase: {loadError}</p>
+        <p style={{ fontSize: 13, color: "#868c98" }}>
+          Check that .env.local / Vercel environment variables have the right NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY,
+          and that supabase/schema.sql has been run.
         </p>
-        <pre>{JSON.stringify(jobsError || candidatesError, null, 2)}</pre>
       </main>
     );
   }
 
-  return (
-    <main style={{ padding: 40, maxWidth: 960, margin: "0 auto" }}>
-      <h1 style={{ color: "#1c3f72" }}>Brethren International Resource Staffing Inc.</h1>
-      <p style={{ color: "#868c98" }}>Connected to Supabase. {candidates?.length ?? 0} candidate(s) across {jobs?.length ?? 0} job(s).</p>
+  const selectedCandidate = candidates.find((c) => c.id === selectedId);
+  const selectedJob = jobs.find((j) => j.id === selectedCandidate?.job_id);
 
-      {jobs?.map((job) => {
-        const matched = candidates?.filter((c) => c.job_id === job.id) ?? [];
+  return (
+    <main style={{ maxWidth: 1040, margin: "0 auto", padding: "48px 32px 80px" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 16, marginBottom: 24 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="Brethren International Resource Staffing Inc. logo" style={{ width: 54, height: 54, objectFit: "contain" }} />
+          <div>
+            <div style={{ fontSize: 19, fontWeight: 700, color: ACCENT, lineHeight: 1.25 }}>Brethren International Resource Staffing Inc.</div>
+            <div style={{ fontSize: 13, color: "#868c98", marginTop: 3 }}>Recruitment &amp; deployment tracker</div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button onClick={exportCsv} style={btnOutline}>Export CSV</button>
+          <button onClick={() => setShowUpload(true)} style={btnOutline}>+ Add candidate</button>
+          <button onClick={() => setShowNewJob(true)} style={btnOutline}>+ New job type</button>
+        </div>
+      </div>
+
+      {jobs.length === 0 && (
+        <div style={card}><p style={{ color: "#868c98", margin: 0 }}>No job types yet. Click &quot;+ New job type&quot; to add your first one.</p></div>
+      )}
+
+      {jobs.map((job) => {
+        let matched = candidates.filter((c) => c.job_id === job.id);
+        matched = [...matched].sort((a, b) =>
+          sortBy === "country"
+            ? (a.country ?? "").localeCompare(b.country ?? "") || (b.fit_score ?? 0) - (a.fit_score ?? 0)
+            : (b.fit_score ?? 0) - (a.fit_score ?? 0)
+        );
+        const s = STATUS_STYLE[job.status] ?? STATUS_STYLE.OPEN;
+
         return (
-          <div key={job.id} style={{ background: "#fff", border: "1px solid #e1e5ee", borderRadius: 12, padding: 20, marginBottom: 16 }}>
-            <div style={{ fontWeight: 700 }}>{job.title} <span style={{ fontWeight: 400, color: "#868c98" }}>({job.status})</span></div>
-            {matched.length === 0 && <div style={{ color: "#a1a6b0", fontSize: 13, marginTop: 8 }}>No candidates yet.</div>}
-            {matched.map((c) => (
-              <div key={c.id} style={{ fontSize: 13, padding: "6px 0", borderTop: "1px solid #f1f2f4" }}>
-                {c.full_name} — {c.country ?? "no country set"} — fit score: {c.fit_score ?? "unscored"} — stage: {c.stage}
+          <div key={job.id} style={{ marginBottom: 24 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderRadius: 10, background: "#f1f2f4", marginBottom: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>{job.title}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: s.color, background: s.bg, padding: "2px 8px", borderRadius: 10 }}>{job.status}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: "#868c98" }}>{matched.length} matched</span>
+              <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
+                <button onClick={() => setSortBy("fitScore")} style={sortBtn(sortBy === "fitScore")}>Sort: Fit score</button>
+                <button onClick={() => setSortBy("country")} style={sortBtn(sortBy === "country")}>Sort: Country</button>
               </div>
-            ))}
+            </div>
+            <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+              {matched.length === 0 && <div style={{ padding: "14px 18px", fontSize: 13, color: "#a1a6b0" }}>No candidates yet.</div>}
+              {matched.map((c) => {
+                const badge = BADGE_TIER[tierOf(c.fit_score)];
+                const sm = stageMeta(c.stage);
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => setSelectedId(c.id)}
+                    style={{ all: "unset", display: "flex", flexWrap: "wrap", alignItems: "center", width: "100%", boxSizing: "border-box", padding: "14px 18px", gap: 14, cursor: "pointer", textAlign: "left", borderBottom: "1px solid #f1f2f4" }}
+                  >
+                    <span style={{ flex: "0 0 44px", display: "inline-flex", alignItems: "center", justifyContent: "center", height: 30, width: 44, borderRadius: 15, fontWeight: 700, fontSize: 13, background: badge.bg, color: badge.color }}>
+                      {c.fit_score ?? "—"}
+                    </span>
+                    <span style={{ flex: "1 1 200px", minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
+                      <div style={{ fontSize: 12, color: "#868c98" }}>{c.email ?? "no email"} · {c.country ?? "no country set"}</div>
+                    </span>
+                    <span style={{ flex: "0 0 128px", textAlign: "right" }}>
+                      <span style={{ fontSize: 11, fontWeight: 600, color: sm.color, background: sm.bg, padding: "3px 9px", borderRadius: 10, whiteSpace: "nowrap" }}>
+                        {STAGE_LABEL[c.stage] ?? c.stage}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         );
       })}
+
+      {selectedCandidate && (
+        <CandidateModal
+          candidate={selectedCandidate}
+          job={selectedJob}
+          progress={progressMap[selectedCandidate.id] ?? {}}
+          onClose={() => setSelectedId(null)}
+          onChanged={load}
+        />
+      )}
+
+      {showNewJob && <NewJobDialog onClose={() => setShowNewJob(false)} onCreated={load} />}
+      {showUpload && <AddCandidateDialog jobs={jobs} onClose={() => setShowUpload(false)} onAdded={load} />}
     </main>
   );
 }
+
+const btnOutline: CSSProperties = { fontSize: 14, fontWeight: 600, border: "1px solid #d9deea", borderRadius: 8, padding: "10px 16px", background: "#fff", cursor: "pointer", color: ACCENT };
+const card: CSSProperties = { background: "#fff", border: "1px solid #e1e5ee", borderRadius: 12, boxShadow: "0 1px 2px rgba(16,24,40,0.04)", padding: 24 };
+function sortBtn(active: boolean): CSSProperties {
+  return { fontSize: 11, fontWeight: 600, padding: "4px 10px", borderRadius: 7, border: "1px solid #d9deea", cursor: "pointer", background: active ? ACCENT : "#fff", color: active ? "#fff" : "#51565e" };
+}
+
+function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [skills, setSkills] = useState("");
+  const [error, setError] = useState("");
+
+  async function submit() {
+    if (!title.trim()) {
+      setError("Job title is required.");
+      return;
+    }
+    const { error: err } = await supabase.from("jobs").insert({ title: title.trim(), description: description.trim() || null, required_skills: skills.trim() || null, status: "OPEN" });
+    if (err) {
+      setError(err.message);
+      return;
+    }
+    onCreated();
+    onClose();
+  }
+
+  return (
+    <Overlay onClose={onClose}>
+      <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 16 }}>New job type</div>
+      <Field label="Job title"><input value={title} onChange={(e) => setTitle(e.target.value)} style={input} placeholder="Senior Backend Engineer" /></Field>
+      <Field label="Description"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} style={{ ...input, resize: "vertical" }} /></Field>
+      <Field label="Required skills (comma-separated)"><input value={skills} onChange={(e) => setSkills(e.target.value)} style={input} /></Field>
+      {error && <div style={{ fontSize: 13, color: "#b3261e", marginBottom: 8 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+        <button onClick={submit} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>Add job type</button>
+        <button onClick={onClose} style={{ background: "transparent", color: "#51565e", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>Cancel</button>
+      </div>
+    </Overlay>
+  );
+}
+
+function AddCandidateDialog({ jobs, onClose, onAdded }: { jobs: Job[]; onClose: () => void; onAdded: () => void }) {
+  const [jobId, setJobId] = useState(jobs[0]?.id ?? "");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!fullName.trim()) {
+      setError("Candidate name is required.");
+      return;
+    }
+    if (!jobId) {
+      setError("Pick which job this candidate is for — there's no AI matching yet, so this has to be chosen manually.");
+      return;
+    }
+    setBusy(true);
+    let resumeFilePath: string | null = null;
+
+    if (file) {
+      const path = `${Date.now()}-${file.name}`;
+      const { error: uploadErr } = await supabase.storage.from("resumes").upload(path, file);
+      if (uploadErr) {
+        setError(`Resume upload failed: ${uploadErr.message}`);
+        setBusy(false);
+        return;
+      }
+      resumeFilePath = path;
+      // Placeholder parse step — swap for a real call once the Claude API is wired in.
+      await fetch("/api/parse-resume", { method: "POST", body: JSON.stringify({ filePath: path }), headers: { "Content-Type": "application/json" } }).catch(() => null);
+    }
+
+    const { error: insertErr } = await supabase.from("candidates").insert({
+      full_name: fullName.trim(),
+      email: email.trim() || null,
+      job_id: jobId,
+      resume_file_path: resumeFilePath,
+      stage: "resume_collected",
+    });
+    setBusy(false);
+    if (insertErr) {
+      setError(insertErr.message);
+      return;
+    }
+    onAdded();
+    onClose();
+  }
+
+  return (
+    <Overlay onClose={onClose}>
+      <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Add candidate</div>
+      <div style={{ fontSize: 12, color: "#868c98", marginBottom: 16 }}>
+        Resume auto-parsing isn&apos;t connected yet, so enter the candidate&apos;s details and pick their job manually.
+      </div>
+      <Field label="Which job is this for?">
+        <select value={jobId} onChange={(e) => setJobId(e.target.value)} style={input}>
+          {jobs.length === 0 && <option value="">No job types yet — create one first</option>}
+          {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+        </select>
+      </Field>
+      <Field label="Full name"><input value={fullName} onChange={(e) => setFullName(e.target.value)} style={input} /></Field>
+      <Field label="Email"><input value={email} onChange={(e) => setEmail(e.target.value)} style={input} /></Field>
+      <Field label="Resume file (optional)"><input type="file" accept=".pdf,.docx,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
+      {error && <div style={{ fontSize: 13, color: "#b3261e", marginBottom: 8 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+        <button disabled={busy} onClick={submit} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer", opacity: busy ? 0.6 : 1 }}>
+          {busy ? "Saving…" : "Add candidate"}
+        </button>
+        <button onClick={onClose} style={{ background: "transparent", color: "#51565e", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>Cancel</button>
+      </div>
+    </Overlay>
+  );
+}
+
+function Overlay({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  return (
+    <>
+      <button aria-label="Close" onClick={onClose} style={{ all: "unset", position: "fixed", inset: 0, background: "rgba(26,29,41,0.55)", zIndex: 40 }} />
+      <div style={{ position: "fixed", top: "10%", left: "50%", transform: "translateX(-50%)", width: "min(520px,92vw)", background: "#fff", borderRadius: 16, boxShadow: "0 24px 64px rgba(16,24,40,0.28)", zIndex: 41, padding: 24 }}>
+        {children}
+      </div>
+    </>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <label style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+const input: CSSProperties = { width: "100%", padding: "9px 12px", border: "1px solid #d7d9de", borderRadius: 8, fontSize: 14, boxSizing: "border-box" };
