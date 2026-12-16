@@ -98,11 +98,15 @@ alter table jobs enable row level security;
 alter table candidates enable row level security;
 alter table candidate_stage_progress enable row level security;
 
--- Starter policy: any authenticated staff member can read/write everything.
--- Replace with per-recruiter/job scoping once roles are defined.
-create policy "staff full access - jobs" on jobs
-  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
-create policy "staff full access - candidates" on candidates
-  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
-create policy "staff full access - progress" on candidate_stage_progress
-  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+-- TEMPORARY policy, open to anyone holding the app's anon key — which right
+-- now is anyone who can load the website, since there's no login screen yet.
+-- This is fine for an internal test/prototype phase but MUST be tightened
+-- (to auth.role() = 'authenticated', once Supabase Auth + a login screen
+-- are added) before real candidate data — especially passport, medical, or
+-- visa documents — goes into this database.
+create policy "temporary open access - jobs" on jobs
+  for all using (true) with check (true);
+create policy "temporary open access - candidates" on candidates
+  for all using (true) with check (true);
+create policy "temporary open access - progress" on candidate_stage_progress
+  for all using (true) with check (true);
