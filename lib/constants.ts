@@ -66,3 +66,33 @@ export const BADGE_TIER: Record<string, { bg: string; color: string }> = {
   low: { bg: "#fff6e0", color: "#9a6b00" },
   poor: { bg: "#fdeceb", color: "#b3261e" },
 };
+
+// Finer-grained fit-score bands for per-job sub-dashboards (90+, 80-89, 70-79, 69 and below),
+// plus an "unscored" bucket for candidates with no fit_score yet (i.e. before AI scoring is
+// connected, this is where almost everyone will land).
+export const SCORE_BAND_ORDER = ["90+", "80-89", "70-79", "69-", "unscored"] as const;
+export type ScoreBandKey = (typeof SCORE_BAND_ORDER)[number];
+
+export const SCORE_BAND_META: Record<ScoreBandKey, { label: string; color: string; bg: string }> = {
+  "90+": { label: "90 and above", color: GREEN, bg: GREEN_BG },
+  "80-89": { label: "80 – 89", color: ACCENT, bg: ACCENT_BG },
+  "70-79": { label: "70 – 79", color: "#9a6b00", bg: "#fff6e0" },
+  "69-": { label: "69 and below", color: "#b3261e", bg: "#fdeceb" },
+  unscored: { label: "Not yet scored", color: "#868c98", bg: "#f1f2f4" },
+};
+
+export function scoreBandKeyOf(score: number | null | undefined): ScoreBandKey {
+  if (score === null || score === undefined) return "unscored";
+  if (score >= 90) return "90+";
+  if (score >= 80) return "80-89";
+  if (score >= 70) return "70-79";
+  return "69-";
+}
+
+export function groupByScoreBand<T extends { fit_score: number | null }>(list: T[]): Record<ScoreBandKey, T[]> {
+  const buckets = { "90+": [], "80-89": [], "70-79": [], "69-": [], unscored: [] } as Record<ScoreBandKey, T[]>;
+  list.forEach((item) => {
+    buckets[scoreBandKeyOf(item.fit_score)].push(item);
+  });
+  return buckets;
+}

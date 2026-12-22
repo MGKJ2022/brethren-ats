@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
-import { ACCENT, ACCENT_BG, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL } from "@/lib/constants";
+import { ACCENT, ACCENT_BG, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL, SCORE_BAND_ORDER, SCORE_BAND_META, groupByScoreBand } from "@/lib/constants";
 import type { Job, Candidate, StageProgress } from "@/lib/types";
 import CandidateModal from "@/components/CandidateModal";
 
@@ -25,6 +25,16 @@ export default function Dashboard() {
   const [showNewJob, setShowNewJob] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const [showUploadForJob, setShowUploadForJob] = useState<string | null>(null);
+  const [collapsedBands, setCollapsedBands] = useState<Set<string>>(new Set());
+
+  function toggleBand(id: string) {
+    setCollapsedBands((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const load = useCallback(async () => {
     const [{ data: jobsData, error: jobsErr }, { data: candData, error: candErr }, { data: progData }] = await Promise.all([
@@ -73,6 +83,31 @@ export default function Dashboard() {
     a.download = "applicants.csv";
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function renderCandidateRow(c: Candidate) {
+    const badge = BADGE_TIER[tierOf(c.fit_score)];
+    const sm = stageMeta(c.stage);
+    return (
+      <button
+        key={c.id}
+        onClick={() => setSelectedId(c.id)}
+        style={{ all: "unset", display: "flex", flexWrap: "wrap", alignItems: "center", width: "100%", boxSizing: "border-box", padding: "14px 18px", gap: 14, cursor: "pointer", textAlign: "left", borderBottom: "1px solid #f1f2f4" }}
+      >
+        <span style={{ flex: "0 0 44px", display: "inline-flex", alignItems: "center", justifyContent: "center", height: 30, width: 44, borderRadius: 15, fontWeight: 700, fontSize: 13, background: badge.bg, color: badge.color }}>
+          {c.fit_score ?? "—"}
+        </span>
+        <span style={{ flex: "1 1 200px", minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
+          <div style={{ fontSize: 12, color: "#868c98" }}>{c.email ?? "no email"} · {c.country ?? "no country set"}</div>
+        </span>
+        <span style={{ flex: "0 0 128px", textAlign: "right" }}>
+          <span style={{ fontSize: 11, fontWeight: 600, color: sm.color, background: sm.bg, padding: "3px 9px", borderRadius: 10, whiteSpace: "nowrap" }}>
+            {STAGE_LABEL[c.stage] ?? c.stage}
+          </span>
+        </span>
+      </button>
+    );
   }
 
   if (loading) {
@@ -175,40 +210,43 @@ export default function Dashboard() {
                 <button onClick={() => setSortBy("country")} style={sortBtn(sortBy === "country")}>Sort: Country</button>
               </div>
             </div>
-            <div style={{ ...card, padding: 0, overflow: "hidden" }}>
-              {matched.length === 0 && (
-                <div style={{ padding: "22px 18px", textAlign: "center" }}>
-                  <div style={{ fontSize: 13, color: "#a1a6b0", marginBottom: 10 }}>No candidates yet for this role.</div>
-                  <button onClick={() => setShowUploadForJob(job.id)} style={{ fontSize: 12, fontWeight: 600, color: ACCENT, background: ACCENT_BG, border: "none", borderRadius: 7, padding: "7px 14px", cursor: "pointer" }}>
-                    + Add candidate for {job.title}
-                  </button>
-                </div>
-              )}
-              {matched.map((c) => {
-                const badge = BADGE_TIER[tierOf(c.fit_score)];
-                const sm = stageMeta(c.stage);
-                return (
-                  <button
-                    key={c.id}
-                    onClick={() => setSelectedId(c.id)}
-                    style={{ all: "unset", display: "flex", flexWrap: "wrap", alignItems: "center", width: "100%", boxSizing: "border-box", padding: "14px 18px", gap: 14, cursor: "pointer", textAlign: "left", borderBottom: "1px solid #f1f2f4" }}
-                  >
-                    <span style={{ flex: "0 0 44px", display: "inline-flex", alignItems: "center", justifyContent: "center", height: 30, width: 44, borderRadius: 15, fontWeight: 700, fontSize: 13, background: badge.bg, color: badge.color }}>
-                      {c.fit_score ?? "—"}
-                    </span>
-                    <span style={{ flex: "1 1 200px", minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
-                      <div style={{ fontSize: 12, color: "#868c98" }}>{c.email ?? "no email"} · {c.country ?? "no country set"}</div>
-                    </span>
-                    <span style={{ flex: "0 0 128px", textAlign: "right" }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: sm.color, background: sm.bg, padding: "3px 9px", borderRadius: 10, whiteSpace: "nowrap" }}>
-                        {STAGE_LABEL[c.stage] ?? c.stage}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {matched.length === 0 ? (
+              <div style={{ ...card, padding: "22px 18px", textAlign: "center" }}>
+                <div style={{ fontSize: 13, color: "#a1a6b0", marginBottom: 10 }}>No candidates yet for this role.</div>
+                <button onClick={() => setShowUploadForJob(job.id)} style={{ fontSize: 12, fontWeight: 600, color: ACCENT, background: ACCENT_BG, border: "none", borderRadius: 7, padding: "7px 14px", cursor: "pointer" }}>
+                  + Add candidate for {job.title}
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {(() => {
+                  const buckets = groupByScoreBand(matched);
+                  return SCORE_BAND_ORDER.filter((key) => buckets[key].length > 0).map((key) => {
+                    const list = buckets[key];
+                    const meta = SCORE_BAND_META[key];
+                    const bandId = `${job.id}:${key}`;
+                    const isCollapsed = collapsedBands.has(bandId);
+                    return (
+                      <div key={key} style={{ ...card, padding: 0, overflow: "hidden" }}>
+                        <button
+                          onClick={() => toggleBand(bandId)}
+                          style={{ all: "unset", display: "flex", alignItems: "center", gap: 10, width: "100%", boxSizing: "border-box", padding: "10px 18px", cursor: "pointer" }}
+                        >
+                          <span style={{ fontSize: 12, fontWeight: 700, color: meta.color, background: meta.bg, padding: "3px 10px", borderRadius: 10 }}>{meta.label}</span>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: "#868c98" }}>{list.length} candidate{list.length === 1 ? "" : "s"}</span>
+                          <span style={{ marginLeft: "auto", fontSize: 12, color: "#a1a6b0" }}>{isCollapsed ? "▸ show" : "▾ hide"}</span>
+                        </button>
+                        {!isCollapsed && (
+                          <div style={{ borderTop: "1px solid #f1f2f4" }}>
+                            {list.map((c) => renderCandidateRow(c))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            )}
           </div>
         );
       })}
