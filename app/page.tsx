@@ -327,9 +327,75 @@ function AddCandidateDialog({
   const [jobId, setJobId] = useState(initialJobId ?? jobs[0]?.id ?? "");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [country, setCountry] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [parsing, setParsing] = useState(false);
+  const [parseNote, setParseNote] = useState("");
+  const [aiFields, setAiFields] = useState<{
+    fit_score: number | null;
+    recommendation: string | null;
+    ai_summary: string | null;
+    strengths: string[];
+    gaps: string[];
+  } | null>(null);
+
+  function fileToBase64(f: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        resolve(result.split(",")[1] ?? "");
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(f);
+    });
+  }
+
+  async function handleFileChange(f: File | null) {
+    setFile(f);
+    setAiFields(null);
+    setParseNote("");
+    if (!f) return;
+
+    setParsing(true);
+    try {
+      const fileBase64 = await fileToBase64(f);
+      const job = jobs.find((j) => j.id === jobId);
+      const res = await fetch("/api/parse-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileBase64,
+          mediaType: f.type || "application/pdf",
+          jobTitle: job?.title ?? null,
+          jobDescription: job?.description ?? null,
+          jobSkills: job?.required_skills ?? null,
+        }),
+      });
+      const data = await res.json();
+      if (data._placeholder) {
+        setParseNote(data.ai_summary ?? "AI parsing unavailable — fill in the details manually.");
+      } else {
+        if (data.full_name) setFullName(data.full_name);
+        if (data.email) setEmail(data.email);
+        if (data.country) setCountry(data.country);
+        setAiFields({
+          fit_score: data.fit_score ?? null,
+          recommendation: data.recommendation ?? null,
+          ai_summary: data.ai_summary ?? null,
+          strengths: data.strengths ?? [],
+          gaps: data.gaps ?? [],
+        });
+        setParseNote("Parsed by AI — review the fields below before saving.");
+      }
+    } catch {
+      setParseNote("AI parsing failed — fill in the details manually.");
+    } finally {
+      setParsing(false);
+    }
+  }
 
   async function submit() {
     if (!fullName.trim()) {
@@ -337,7 +403,7 @@ function AddCandidateDialog({
       return;
     }
     if (!jobId) {
-      setError("Pick which job this candidate is for — there's no AI matching yet, so this has to be chosen manually.");
+      setError("Pick which job this candidate is for.");
       return;
     }
     setBusy(true);
@@ -352,16 +418,20 @@ function AddCandidateDialog({
         return;
       }
       resumeFilePath = path;
-      // Placeholder parse step — swap for a real call once the Claude API is wired in.
-      await fetch("/api/parse-resume", { method: "POST", body: JSON.stringify({ filePath: path }), headers: { "Content-Type": "application/json" } }).catch(() => null);
     }
 
     const { error: insertErr } = await supabase.from("candidates").insert({
       full_name: fullName.trim(),
       email: email.trim() || null,
+      country: country.trim() || null,
       job_id: jobId,
       resume_file_path: resumeFilePath,
       stage: "resume_collected",
+      fit_score: aiFields?.fit_score ?? null,
+      recommendation: aiFields?.recommendation ?? null,
+      ai_summary: aiFields?.ai_summary ?? null,
+      strengths: aiFields?.strengths ?? [],
+      gaps: aiFields?.gaps ?? [],
     });
     setBusy(false);
     if (insertErr) {
@@ -376,7 +446,7 @@ function AddCandidateDialog({
     <Overlay onClose={onClose}>
       <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Add candidate</div>
       <div style={{ fontSize: 12, color: "#868c98", marginBottom: 16 }}>
-        Resume auto-parsing isn&apos;t connected yet, so enter the candidate&apos;s details and pick their job manually.
+        Attach a resume (PDF or image) and AI will try to auto-fill the fields below — review before saving. DOCX files need manual entry for now.
       </div>
       <Field label="Which job is this for?">
         <select value={jobId} onChange={(e) => setJobId(e.target.value)} style={input}>
@@ -384,12 +454,25 @@ function AddCandidateDialog({
           {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
         </select>
       </Field>
+      <Field label="Resume file (optional)">
+        <input type="file" accept=".pdf,.docx,.jpg,.jpeg,.png" onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)} />
+      </Field>
+      {parsing && <div style={{ fontSize: 12, color: ACCENT, marginBottom: 12 }}>Parsing resume with AI…</div>}
+      {!parsing && parseNote && (
+        <div style={{ fontSize: 12, color: aiFields ? "#2f6b39" : "#9a6b00", marginBottom: 12 }}>{parseNote}</div>
+      )}
+      {aiFields?.fit_score != null && (
+        <div style={{ fontSize: 12, color: "#868c98", marginBottom: 12 }}>
+          AI fit score: <strong style={{ color: ACCENT }}>{aiFields.fit_score}</strong>
+          {aiFields.recommendation ? ` — ${aiFields.recommendation}` : ""}
+        </div>
+      )}
       <Field label="Full name"><input value={fullName} onChange={(e) => setFullName(e.target.value)} style={input} /></Field>
       <Field label="Email"><input value={email} onChange={(e) => setEmail(e.target.value)} style={input} /></Field>
-      <Field label="Resume file (optional)"><input type="file" accept=".pdf,.docx,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
+      <Field label="Country (deployment)"><input value={country} onChange={(e) => setCountry(e.target.value)} style={input} placeholder="Leave blank if unknown" /></Field>
       {error && <div style={{ fontSize: 13, color: "#b3261e", marginBottom: 8 }}>{error}</div>}
       <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-        <button disabled={busy} onClick={submit} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer", opacity: busy ? 0.6 : 1 }}>
+        <button disabled={busy || parsing} onClick={submit} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer", opacity: busy || parsing ? 0.6 : 1 }}>
           {busy ? "Saving…" : "Add candidate"}
         </button>
         <button onClick={onClose} style={{ background: "transparent", color: "#51565e", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>Cancel</button>
