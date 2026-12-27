@@ -180,6 +180,35 @@ export default function CandidateModal({
               <div style={{ fontSize: 12, color: "#868c98", marginTop: 2 }}>
                 {job ? `Matched to ${job.title}` : "Pending — no job match yet"} · <span style={{ fontWeight: 600, color: sm.color }}>{STAGE_LABEL[candidate.stage] ?? candidate.stage}</span>
               </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
+                <label style={{ fontSize: 11, color: "#a1a6b0" }}>Transfer to:</label>
+                <select
+                  value={candidate.job_id ?? ""}
+                  onChange={(e) =>
+                    patchCandidate({
+                      job_id: e.target.value || null,
+                      // A manual transfer settles the question either way, so any
+                      // pending "better fit" suggestion no longer needs a decision.
+                      suggested_job_id: null,
+                      suggested_fit_score: null,
+                      suggested_confidence: null,
+                      suggested_recommendation: null,
+                      suggested_ai_summary: null,
+                      suggested_strengths: [],
+                      suggested_gaps: [],
+                    })
+                  }
+                  style={{ fontSize: 12, padding: "3px 6px", border: "1px solid #d7d9de", borderRadius: 6 }}
+                >
+                  <option value="">Pending — no job assigned</option>
+                  {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+                </select>
+              </div>
+              {candidate.fit_score != null && (
+                <div style={{ fontSize: 11, color: "#a1a6b0", marginTop: 4 }}>
+                  Fit score and AI summary reflect the original match — manually transferring doesn&apos;t recompute them. Use &quot;Re-check matches&quot; if you want a fresh score for the new job.
+                </div>
+              )}
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
