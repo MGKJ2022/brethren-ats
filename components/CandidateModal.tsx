@@ -98,7 +98,7 @@ export default function CandidateModal({
             <div>
               <div style={{ fontSize: 17, fontWeight: 700 }}>{candidate.full_name}</div>
               <div style={{ fontSize: 12, color: "#868c98", marginTop: 2 }}>
-                Matched to {job?.title ?? "Unmatched"} · <span style={{ fontWeight: 600, color: sm.color }}>{STAGE_LABEL[candidate.stage] ?? candidate.stage}</span>
+                {job ? `Matched to ${job.title}` : "Pending — no job match yet"} · <span style={{ fontWeight: 600, color: sm.color }}>{STAGE_LABEL[candidate.stage] ?? candidate.stage}</span>
               </div>
             </div>
           </div>
@@ -129,9 +129,27 @@ export default function CandidateModal({
             </datalist>
 
             <div style={{ fontSize: 11, fontWeight: 700, color: "#868c98", textTransform: "uppercase", margin: "18px 0 8px" }}>AI Summary</div>
-            <div style={{ fontSize: 13, lineHeight: 1.55 }}>
-              {candidate.ai_summary ?? "Not parsed by AI yet — resume screening isn't connected. Review manually."}
+            <div style={{ fontSize: 13, lineHeight: 1.55, marginBottom: 18 }}>
+              {candidate.ai_summary ?? "No AI summary on record for this candidate — it was likely added before AI parsing was connected, or had no resume attached."}
             </div>
+
+            {candidate.strengths && candidate.strengths.length > 0 && (
+              <>
+                <div style={{ fontSize: 11, fontWeight: 700, color: GREEN, textTransform: "uppercase", marginBottom: 6 }}>Strengths</div>
+                {candidate.strengths.map((s, i) => (
+                  <div key={i} style={{ fontSize: 13, marginBottom: 4 }}>• {s}</div>
+                ))}
+              </>
+            )}
+
+            {candidate.gaps && candidate.gaps.length > 0 && (
+              <>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#b3261e", textTransform: "uppercase", margin: "16px 0 6px" }}>Gaps</div>
+                {candidate.gaps.map((g, i) => (
+                  <div key={i} style={{ fontSize: 13, marginBottom: 4 }}>• {g}</div>
+                ))}
+              </>
+            )}
           </div>
 
           <div style={{ flex: "1 1 300px", minWidth: 280, padding: "22px 24px", borderRight: "1px solid #f1f2f4" }}>
@@ -239,9 +257,11 @@ export default function CandidateModal({
             ) : (
               <div style={{ fontSize: 13, color: "#a1a6b0" }}>No resume file on record.</div>
             )}
-            <div style={{ fontSize: 11, color: "#a1a6b0", marginTop: 16 }}>
-              Automatic resume parsing isn&apos;t connected yet — skills, experience, and AI fit scoring will appear here once the Claude API is wired in.
-            </div>
+            {candidate.fit_score == null && (
+              <div style={{ fontSize: 11, color: "#a1a6b0", marginTop: 16 }}>
+                No AI fit score on record — this resume may have been added before AI parsing was connected, or parsing failed at the time. Re-upload the resume via &quot;Add candidate&quot; to re-run it.
+              </div>
+            )}
           </div>
         </div>
       </div>
