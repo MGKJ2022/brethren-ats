@@ -20,6 +20,32 @@ export default function CandidateModal({
 }) {
   const [countryInput, setCountryInput] = useState(candidate.country ?? "");
   const [countryError, setCountryError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  async function deleteCandidate() {
+    const ok = window.confirm(
+      `Delete ${candidate.full_name}? This permanently removes their record and stage history. This can't be undone.`
+    );
+    if (!ok) return;
+
+    setDeleting(true);
+    setDeleteError("");
+
+    if (candidate.resume_file_path) {
+      await supabase.storage.from("resumes").remove([candidate.resume_file_path]);
+      // Best-effort — if this fails (e.g. file already gone) we still proceed to delete the record.
+    }
+
+    const { error } = await supabase.from("candidates").delete().eq("id", candidate.id);
+    setDeleting(false);
+    if (error) {
+      setDeleteError(error.message);
+      return;
+    }
+    onChanged();
+    onClose();
+  }
 
   const badge = BADGE_TIER[tierOf(candidate.fit_score)];
   const sm = stageMeta(candidate.stage);
@@ -102,8 +128,22 @@ export default function CandidateModal({
               </div>
             </div>
           </div>
-          <button onClick={onClose} aria-label="Close" style={{ all: "unset", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 8, cursor: "pointer", color: "#868c98", fontSize: 18 }}>✕</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <button
+              onClick={deleteCandidate}
+              disabled={deleting}
+              style={{ fontSize: 12, fontWeight: 600, color: "#b3261e", background: "#fdeceb", border: "none", borderRadius: 7, padding: "7px 12px", cursor: deleting ? "default" : "pointer", opacity: deleting ? 0.6 : 1 }}
+            >
+              {deleting ? "Deleting…" : "Delete candidate"}
+            </button>
+            <button onClick={onClose} aria-label="Close" style={{ all: "unset", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 8, cursor: "pointer", color: "#868c98", fontSize: 18 }}>✕</button>
+          </div>
         </div>
+        {deleteError && (
+          <div style={{ fontSize: 12, color: "#b3261e", padding: "8px 24px", background: "#fdeceb" }}>
+            Couldn&apos;t delete: {deleteError}
+          </div>
+        )}
 
         <div style={{ display: "flex", flexWrap: "wrap", overflowY: "auto" }}>
           <div style={{ flex: "1 1 280px", minWidth: 260, padding: "22px 24px", borderRight: "1px solid #f1f2f4" }}>
