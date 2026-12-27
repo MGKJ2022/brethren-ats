@@ -27,6 +27,8 @@ type ParsedResume = {
   ai_summary: string | null;
   strengths: string[];
   gaps: string[];
+  resume_text: string | null;
+  no_resume_detected: boolean;
   _placeholder?: boolean;
 };
 
@@ -46,6 +48,8 @@ function placeholder(reason: string): ParsedResume {
     ai_summary: reason,
     strengths: [],
     gaps: [],
+    resume_text: null,
+    no_resume_detected: false,
     _placeholder: true,
   };
 }
@@ -86,14 +90,22 @@ export async function POST(req: NextRequest) {
       .join("\n");
 
     const instructions =
-      "Read this resume and return ONLY a single JSON object, no other text, with exactly these keys:\n" +
-      '{"full_name": string, "email": string|null, "country": string|null, "matched_job_id": string|null, ' +
-      '"match_confidence": "high"|"medium"|"low"|null, "fit_score": number|null, "recommendation": string, ' +
-      '"ai_summary": string, "strengths": string[], "gaps": string[]}\n\n' +
+      "This uploaded file may contain more than a resume — it could be a single bundled PDF that also includes " +
+      "a cover letter, certificates, training diplomas, a photocopy of an ID, or a reference list. Find and use " +
+      "ONLY the resume/CV portion (work experience, education, skills, contact info) for everything below. " +
+      "Ignore cover-letter prose, certificate/diploma pages, ID scans, and any other non-resume content.\n\n" +
+      "Return ONLY a single JSON object, no other text, with exactly these keys:\n" +
+      '{"no_resume_detected": boolean, "full_name": string, "email": string|null, "country": string|null, ' +
+      '"matched_job_id": string|null, "match_confidence": "high"|"medium"|"low"|null, "fit_score": number|null, ' +
+      '"recommendation": string, "ai_summary": string, "strengths": string[], "gaps": string[], ' +
+      '"resume_text": string}\n\n' +
       "Here is the list of currently open job types to match this candidate against:\n" +
       (jobList || "(no open job types yet)") +
       "\n\n" +
       "Rules:\n" +
+      "- no_resume_detected: true if the file contains NO actual resume/CV content at all (e.g. it's only a " +
+      "cover letter, or only certificates). If true, every other field should be null/empty except resume_text " +
+      "(leave resume_text as an empty string in that case too) — don't guess or fabricate resume content.\n" +
       "- full_name and email come straight from the resume text.\n" +
       "- country is the candidate's country of deployment interest ONLY if explicitly stated in the resume " +
       "(e.g. a stated preference or current OFW deployment location). If not stated, use null — do not guess " +
@@ -107,13 +119,17 @@ export async function POST(req: NextRequest) {
       "- recommendation is one short sentence (e.g. \"Strong match for Senior Backend Engineer — proceed to screening\").\n" +
       "- ai_summary is 2-3 sentences summarizing relevant experience.\n" +
       "- strengths and gaps are short bullet-style arrays (max 4 items each), relative to the matched job if there is one.\n" +
+      "- resume_text is the FULL text content of just the resume/CV portion you identified — every section, " +
+      "job title, date, bullet point, and skill, transcribed as plain text in reading order. This is a complete " +
+      "transcription, not a summary — it should contain everything substantive from the resume pages, excluding " +
+      "any cover letter, certificate, or other non-resume pages.\n" +
       "- Judge only stated skills, experience, and qualifications. Completely ignore any photo, appearance, " +
       "age, or physical description in the document — ignoring it is a strict fairness requirement, not a " +
       "preference.";
 
     const result = await anthropic.messages.create({
       model: "claude-haiku-5-5",
-      max_tokens: 1024,
+      max_tokens: 4096,
       messages: [
         {
           role: "user",
@@ -137,18 +153,26 @@ export async function POST(req: NextRequest) {
     const parsed = JSON.parse(jsonMatch[0]);
     const validJobIds = new Set((jobs ?? []).map((j) => j.id));
     const matchedJobId = typeof parsed.matched_job_id === "string" && validJobIds.has(parsed.matched_job_id) ? parsed.matched_job_id : null;
+    const noResumeDetected = parsed.no_resume_detected === true;
 
     const response: ParsedResume = {
-      full_name: parsed.full_name ?? null,
-      email: parsed.email ?? null,
-      country: parsed.country ?? null,
-      matched_job_id: matchedJobId,
-      match_confidence: matchedJobId ? parsed.match_confidence ?? null : null,
-      fit_score: matchedJobId && typeof parsed.fit_score === "number" ? Math.max(0, Math.min(100, Math.round(parsed.fit_score))) : null,
-      recommendation: parsed.recommendation ?? null,
-      ai_summary: parsed.ai_summary ?? null,
-      strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 4) : [],
-      gaps: Array.isArray(parsed.gaps) ? parsed.gaps.slice(0, 4) : [],
+      full_name: noResumeDetected ? null : parsed.full_name ?? null,
+      email: noResumeDetected ? null : parsed.email ?? null,
+      country: noResumeDetected ? null : parsed.country ?? null,
+      matched_job_id: noResumeDetected ? null : matchedJobId,
+      match_confidence: !noResumeDetected && matchedJobId ? parsed.match_confidence ?? null : null,
+      fit_score:
+        !noResumeDetected && matchedJobId && typeof parsed.fit_score === "number"
+          ? Math.max(0, Math.min(100, Math.round(parsed.fit_score)))
+          : null,
+      recommendation: noResumeDetected ? null : parsed.recommendation ?? null,
+      ai_summary: noResumeDetected
+        ? "No resume/CV content was found in this file — it looks like a cover letter, certificate, or other document. Re-upload the actual resume."
+        : parsed.ai_summary ?? null,
+      strengths: noResumeDetected ? [] : Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 4) : [],
+      gaps: noResumeDetected ? [] : Array.isArray(parsed.gaps) ? parsed.gaps.slice(0, 4) : [],
+      resume_text: typeof parsed.resume_text === "string" && parsed.resume_text.trim() ? parsed.resume_text.trim() : null,
+      no_resume_detected: noResumeDetected,
     };
 
     return NextResponse.json(response);

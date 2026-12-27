@@ -26,6 +26,8 @@ export default function CandidateModal({
   const [country2Error, setCountry2Error] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [showResumeText, setShowResumeText] = useState(false);
+  const [resumeLinkInput, setResumeLinkInput] = useState(candidate.resume_link ?? "");
 
   async function deleteCandidate() {
     const ok = window.confirm(
@@ -37,8 +39,9 @@ export default function CandidateModal({
     setDeleteError("");
 
     if (candidate.resume_file_path) {
+      // Legacy candidates added before this app stopped storing files — best-effort
+      // cleanup; if it fails (e.g. file already gone) we still proceed to delete the record.
       await supabase.storage.from("resumes").remove([candidate.resume_file_path]);
-      // Best-effort — if this fails (e.g. file already gone) we still proceed to delete the record.
     }
 
     const { error } = await supabase.from("candidates").delete().eq("id", candidate.id);
@@ -379,13 +382,71 @@ export default function CandidateModal({
           </div>
 
           <div style={{ flex: "1 1 320px", minWidth: 280, padding: "22px 24px", background: "#fafbfc" }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#868c98", textTransform: "uppercase", marginBottom: 10 }}>Resume File</div>
-            {candidate.resume_file_path ? (
-              <div style={{ fontSize: 13, wordBreak: "break-all" }}>{candidate.resume_file_path}</div>
-            ) : (
-              <div style={{ fontSize: 13, color: "#a1a6b0" }}>No resume file on record.</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#868c98", textTransform: "uppercase", marginBottom: 10 }}>Resume</div>
+
+            {candidate.no_resume_detected && (
+              <div style={{ fontSize: 12, color: "#b3261e", background: "#fdeceb", borderRadius: 8, padding: "8px 10px", marginBottom: 14 }}>
+                No resume/CV content was found in the last uploaded file — it looked like a cover letter, certificate, or other document. Re-upload the actual resume.
+              </div>
             )}
-            {candidate.fit_score == null && (
+
+            <label style={{ fontSize: 11, color: "#868c98", display: "block", marginBottom: 4 }}>
+              Resume link <span style={{ fontWeight: 400, color: "#a1a6b0" }}>(optional — paste a link to where you keep the original file)</span>
+            </label>
+            <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+              <input
+                type="text"
+                value={resumeLinkInput}
+                onChange={(e) => setResumeLinkInput(e.target.value)}
+                onBlur={() => patchCandidate({ resume_link: resumeLinkInput.trim() || null })}
+                placeholder="e.g. a Google Drive or Dropbox link"
+                style={{ fontSize: 13, padding: "6px 9px", border: "1px solid #d7d9de", borderRadius: 7, flex: 1, minWidth: 0 }}
+              />
+              {candidate.resume_link && (
+                <a href={candidate.resume_link} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, fontWeight: 600, color: ACCENT, alignSelf: "center", whiteSpace: "nowrap" }}>
+                  Open ↗
+                </a>
+              )}
+            </div>
+
+            {candidate.resume_text ? (
+              <>
+                <button
+                  onClick={() => setShowResumeText((v) => !v)}
+                  style={{ all: "unset", cursor: "pointer", fontSize: 12, fontWeight: 600, color: ACCENT, marginBottom: showResumeText ? 8 : 0 }}
+                >
+                  {showResumeText ? "Hide full extracted text ▲" : "View full extracted text ▼"}
+                </button>
+                {showResumeText && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      lineHeight: 1.6,
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-word",
+                      maxHeight: 360,
+                      overflowY: "auto",
+                      background: "#fff",
+                      border: "1px solid #e5e7eb",
+                      borderRadius: 8,
+                      padding: "10px 12px",
+                    }}
+                  >
+                    {candidate.resume_text}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div style={{ fontSize: 13, color: "#a1a6b0" }}>No extracted resume text on record.</div>
+            )}
+
+            {candidate.resume_file_path && (
+              <div style={{ fontSize: 11, color: "#a1a6b0", marginTop: 16 }}>
+                Legacy file on record: <span style={{ wordBreak: "break-all" }}>{candidate.resume_file_path}</span>
+              </div>
+            )}
+
+            {candidate.fit_score == null && !candidate.no_resume_detected && (
               <div style={{ fontSize: 11, color: "#a1a6b0", marginTop: 16 }}>
                 No AI fit score on record — this resume may have been added before AI parsing was connected, or parsing failed at the time. Re-upload the resume via &quot;Add candidate&quot; to re-run it.
               </div>

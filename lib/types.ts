@@ -15,6 +15,9 @@ export type Candidate = {
   country: string | null;
   country_option_2: string | null;
   resume_file_path: string | null;
+  resume_text: string | null;
+  resume_link: string | null;
+  no_resume_detected: boolean;
   fit_score: number | null;
   recommendation: string | null;
   ai_summary: string | null;

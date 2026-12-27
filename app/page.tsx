@@ -444,6 +444,8 @@ function AddCandidateDialog({
     ai_summary: string | null;
     strengths: string[];
     gaps: string[];
+    resume_text: string | null;
+    no_resume_detected: boolean;
   } | null>(null);
 
   function fileToBase64(f: File): Promise<string> {
@@ -480,6 +482,19 @@ function AddCandidateDialog({
       const data = await res.json();
       if (data._placeholder) {
         setParseNote(data.ai_summary ?? "AI parsing unavailable — fill in the details manually.");
+      } else if (data.no_resume_detected) {
+        setAiFields({
+          fit_score: null,
+          recommendation: null,
+          ai_summary: data.ai_summary ?? null,
+          strengths: [],
+          gaps: [],
+          resume_text: null,
+          no_resume_detected: true,
+        });
+        setMatchConfidence(null);
+        setJobId("");
+        setParseNote("No resume/CV content found in this file (looks like a cover letter, certificate, or other document) — please re-upload the actual resume.");
       } else {
         if (data.full_name) setFullName(data.full_name);
         if (data.email) setEmail(data.email);
@@ -490,6 +505,8 @@ function AddCandidateDialog({
           ai_summary: data.ai_summary ?? null,
           strengths: data.strengths ?? [],
           gaps: data.gaps ?? [],
+          resume_text: data.resume_text ?? null,
+          no_resume_detected: false,
         });
         setMatchConfidence(data.match_confidence ?? null);
         if (data.matched_job_id) {
@@ -514,25 +531,19 @@ function AddCandidateDialog({
       return;
     }
     setBusy(true);
-    let resumeFilePath: string | null = null;
 
-    if (file) {
-      const path = `${Date.now()}-${file.name}`;
-      const { error: uploadErr } = await supabase.storage.from("resumes").upload(path, file);
-      if (uploadErr) {
-        setError(`Resume upload failed: ${uploadErr.message}`);
-        setBusy(false);
-        return;
-      }
-      resumeFilePath = path;
-    }
-
+    // The uploaded file itself is only ever used in-memory to call the AI
+    // parser above — it is never persisted to storage. What we keep is the
+    // AI's extracted text and findings; staff keep the original file
+    // themselves (their own Drive/Dropbox/etc.) and can paste a link to it
+    // later from the candidate's detail view.
     const { error: insertErr } = await supabase.from("candidates").insert({
       full_name: fullName.trim(),
       email: email.trim() || null,
       country: country.trim() || null,
       job_id: jobId || null,
-      resume_file_path: resumeFilePath,
+      resume_text: aiFields?.resume_text ?? null,
+      no_resume_detected: aiFields?.no_resume_detected ?? false,
       stage: "resume_collected",
       fit_score: aiFields?.fit_score ?? null,
       recommendation: aiFields?.recommendation ?? null,
@@ -554,6 +565,7 @@ function AddCandidateDialog({
       <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Add candidate</div>
       <div style={{ fontSize: 12, color: "#868c98", marginBottom: 16 }}>
         Attach a resume (PDF or image) and AI will match it to the best-fitting open job and auto-fill the fields below — review before saving. DOCX files need manual entry for now.
+        The file itself is only used to extract this information — it isn&apos;t stored afterward. Keep the original on your own drive and paste a link to it from the candidate&apos;s detail view, if needed.
       </div>
       <Field label="Resume file">
         <input type="file" accept=".pdf,.docx,.jpg,.jpeg,.png" onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)} />

@@ -24,18 +24,10 @@ type CandidateRow = {
   job_id: string | null;
   fit_score: number | null;
   stage: string;
-  resume_file_path: string | null;
+  resume_text: string | null;
 };
 
 const EARLY_STAGES = new Set(["resume_collected", "screening"]);
-
-function mediaTypeFromPath(path: string): "application/pdf" | "image/jpeg" | "image/png" | null {
-  const lower = path.toLowerCase();
-  if (lower.endsWith(".pdf")) return "application/pdf";
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".png")) return "image/png";
-  return null;
-}
 
 export async function POST(req: NextRequest) {
   let jobId: string | undefined;
@@ -67,12 +59,12 @@ export async function POST(req: NextRequest) {
 
   const { data: candidates, error: candErr } = await supabase
     .from("candidates")
-    .select("id, job_id, fit_score, stage, resume_file_path")
-    .not("resume_file_path", "is", null);
+    .select("id, job_id, fit_score, stage, resume_text")
+    .not("resume_text", "is", null);
   if (candErr) return NextResponse.json({ error: candErr.message }, { status: 500 });
 
   const eligible = ((candidates ?? []) as CandidateRow[]).filter((c) => {
-    if (!c.resume_file_path) return false;
+    if (!c.resume_text) return false;
     const pending = c.job_id === null;
     const weakAndEarly = (c.fit_score ?? 0) < 70 && EARLY_STAGES.has(c.stage);
     return pending || weakAndEarly;
@@ -93,20 +85,9 @@ export async function POST(req: NextRequest) {
   const errors: string[] = [];
 
   for (const candidate of eligible) {
-    const mediaType = mediaTypeFromPath(candidate.resume_file_path!);
-    if (!mediaType) continue; // unsupported file type (e.g. .docx) — skip, same limitation as initial parsing
-
     try {
-      const { data: fileBlob, error: downloadErr } = await supabase.storage.from("resumes").download(candidate.resume_file_path!);
-      if (downloadErr || !fileBlob) {
-        errors.push(`${candidate.id}: couldn't download resume (${downloadErr?.message ?? "unknown error"})`);
-        continue;
-      }
-      const arrayBuffer = await fileBlob.arrayBuffer();
-      const fileBase64 = Buffer.from(arrayBuffer).toString("base64");
-
       const instructions =
-        "Read this resume and return ONLY a single JSON object, no other text, with exactly these keys:\n" +
+        "Below is the full extracted text of a candidate's resume. Return ONLY a single JSON object, no other text, with exactly these keys:\n" +
         '{"matched_job_id": string|null, "match_confidence": "high"|"medium"|"low"|null, "fit_score": number|null, ' +
         '"recommendation": string, "ai_summary": string, "strengths": string[], "gaps": string[]}\n\n' +
         "Here is the list of currently open job types to match this candidate against:\n" +
@@ -129,9 +110,7 @@ export async function POST(req: NextRequest) {
             role: "user",
             content: [
               { type: "text", text: instructions },
-              mediaType === "application/pdf"
-                ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: fileBase64 } }
-                : { type: "image", source: { type: "base64", media_type: mediaType, data: fileBase64 } },
+              { type: "text", text: `Resume text:\n\n${candidate.resume_text}` },
             ],
           },
         ],

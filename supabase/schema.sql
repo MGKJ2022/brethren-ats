@@ -21,7 +21,10 @@ create table if not exists candidates (
   email text,
   country text,                      -- country of deployment, option 1; validate against `countries` below
   country_option_2 text,             -- country of deployment, option 2 (optional, can be added later)
-  resume_file_path text,             -- path in Supabase Storage bucket "resumes"
+  resume_file_path text,             -- legacy: path in Supabase Storage bucket "resumes" (no longer written for new candidates)
+  resume_text text,                  -- full plain-text transcription of the resume portion only, extracted by Claude at upload time
+  resume_link text,                  -- optional, manually-pasted link to where staff keep the original file (their own Drive/Dropbox/etc.)
+  no_resume_detected boolean not null default false, -- true if the last AI parse found no actual resume content in the uploaded file
   fit_score int check (fit_score between 0 and 100),
   recommendation text,
   ai_summary text,
