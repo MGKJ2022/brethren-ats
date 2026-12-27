@@ -19,7 +19,8 @@ create table if not exists candidates (
   job_id uuid references jobs(id) on delete set null,
   full_name text not null,
   email text,
-  country text,                      -- country of deployment; validate against `countries` below
+  country text,                      -- country of deployment, option 1; validate against `countries` below
+  country_option_2 text,             -- country of deployment, option 2 (optional, can be added later)
   resume_file_path text,             -- path in Supabase Storage bucket "resumes"
   fit_score int check (fit_score between 0 and 100),
   recommendation text,

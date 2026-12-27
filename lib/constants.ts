@@ -20,6 +20,7 @@ export const STAGE_LABEL: Record<string, string> = Object.fromEntries(
 );
 STAGE_LABEL["did_not_proceed"] = "Did Not Proceed";
 export const MEDICAL_IDX = STAGES.findIndex((s) => s.key === "medical");
+export const ORIENTATION_IDX = STAGES.findIndex((s) => s.key === "orientation");
 
 export const COUNTRIES = [
   "Afghanistan","Albania","Algeria","Andorra","Angola","Antigua and Barbuda","Argentina","Armenia","Australia","Austria",

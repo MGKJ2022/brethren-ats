@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { ACCENT, GREEN, STAGES, STAGE_LABEL, MEDICAL_IDX, COUNTRIES, stageMeta, tierOf, BADGE_TIER } from "@/lib/constants";
+import { ACCENT, GREEN, STAGES, STAGE_LABEL, ORIENTATION_IDX, COUNTRIES, stageMeta, tierOf, BADGE_TIER } from "@/lib/constants";
 import type { Candidate, Job, StageProgress } from "@/lib/types";
 
 export default function CandidateModal({
@@ -22,6 +22,8 @@ export default function CandidateModal({
 }) {
   const [countryInput, setCountryInput] = useState(candidate.country ?? "");
   const [countryError, setCountryError] = useState("");
+  const [country2Input, setCountry2Input] = useState(candidate.country_option_2 ?? "");
+  const [country2Error, setCountry2Error] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
@@ -86,6 +88,23 @@ export default function CandidateModal({
       patchCandidate({ country: match });
     } else {
       setCountryError(`"${typed}" isn't a recognized country — pick one from the suggestions.`);
+    }
+  }
+
+  function handleCountry2Blur() {
+    const typed = country2Input.trim();
+    if (typed === "") {
+      setCountry2Error("");
+      patchCandidate({ country_option_2: null });
+      return;
+    }
+    const match = COUNTRIES.find((c) => c.toLowerCase() === typed.toLowerCase());
+    if (match) {
+      setCountry2Error("");
+      setCountry2Input(match);
+      patchCandidate({ country_option_2: match });
+    } else {
+      setCountry2Error(`"${typed}" isn't a recognized country — pick one from the suggestions.`);
     }
   }
 
@@ -204,7 +223,7 @@ export default function CandidateModal({
             <div style={{ fontSize: 13, marginBottom: 14 }}>{candidate.email ?? "no email on file"}</div>
 
             <label style={{ fontSize: 11, color: "#868c98", display: "block", marginBottom: 4 }}>
-              Country of deployment <span style={{ fontWeight: 400, color: "#a1a6b0" }}>(type to search, must match a real country)</span>
+              Country of deployment — Option 1 <span style={{ fontWeight: 400, color: "#a1a6b0" }}>(type to search, must match a real country)</span>
             </label>
             <input
               type="text"
@@ -217,6 +236,22 @@ export default function CandidateModal({
               style={{ fontSize: 13, fontWeight: 600, padding: "6px 9px", border: "1px solid #d7d9de", borderRadius: 7, width: "100%", maxWidth: 240 }}
             />
             {countryError && <div style={{ fontSize: 11, color: "#b3261e", marginTop: 4 }}>{countryError}</div>}
+
+            <label style={{ fontSize: 11, color: "#868c98", display: "block", margin: "12px 0 4px" }}>
+              Country of deployment — Option 2 <span style={{ fontWeight: 400, color: "#a1a6b0" }}>(optional)</span>
+            </label>
+            <input
+              type="text"
+              list="countryList"
+              autoComplete="off"
+              value={country2Input}
+              onChange={(e) => setCountry2Input(e.target.value)}
+              onBlur={handleCountry2Blur}
+              placeholder="Add a second preference, if any"
+              style={{ fontSize: 13, fontWeight: 600, padding: "6px 9px", border: "1px solid #d7d9de", borderRadius: 7, width: "100%", maxWidth: 240 }}
+            />
+            {country2Error && <div style={{ fontSize: 11, color: "#b3261e", marginTop: 4 }}>{country2Error}</div>}
+
             <datalist id="countryList">
               {COUNTRIES.map((c) => <option key={c} value={c} />)}
             </datalist>
@@ -259,7 +294,7 @@ export default function CandidateModal({
               const circleBorder = isDone ? GREEN : isCurrent ? ACCENT : "#d7d9de";
               const labelColor = isDone || isCurrent ? "#1a1d29" : "#a1a6b0";
               const labelWeight = isCurrent ? 700 : isDone ? 600 : 500;
-              const showLink = i >= MEDICAL_IDX;
+              const showLink = i >= ORIENTATION_IDX;
               const p = progress[s.key];
               const hasLine = i < visibleStages.length - 1 || didNotProceed;
 

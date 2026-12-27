@@ -13,6 +13,7 @@ export type Candidate = {
   full_name: string;
   email: string | null;
   country: string | null;
+  country_option_2: string | null;
   resume_file_path: string | null;
   fit_score: number | null;
   recommendation: string | null;

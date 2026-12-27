@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { ACCENT, ACCENT_BG, GREEN, GREEN_BG, STAGES, STAGE_LABEL, tierOf, BADGE_TIER, stageMeta } from "@/lib/constants";
 import type { Job, Candidate, StageProgress } from "@/lib/types";
 
-type Drill = { type: "stage" | "job" | "tier" | "batch" | "active"; key: string | null };
+type Drill = { type: "stage" | "job" | "tier" | "batch" | "active" | "country"; key: string | null };
 
 const card: CSSProperties = { background: "#fff", border: "1px solid #e1e5ee", borderRadius: 12, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" };
 
@@ -59,6 +59,7 @@ export default function AnalyticsPage() {
     if (d.type === "tier") return tierOf(c.fit_score) === d.key;
     if (d.type === "batch") return (orientationDateFor(c) ?? "__unscheduled__") === d.key;
     if (d.type === "active") return c.stage !== "deployment" && c.stage !== "did_not_proceed";
+    if (d.type === "country") return c.country === d.key || c.country_option_2 === d.key;
     return false;
   }
 
@@ -71,6 +72,7 @@ export default function AnalyticsPage() {
     }
     if (d.type === "batch") return d.key === "__unscheduled__" ? "Not yet scheduled — applicants" : `Orientation batch — ${d.key}`;
     if (d.type === "active") return "Active in pipeline";
+    if (d.type === "country") return `${d.key} — applicants (either country option)`;
     return "";
   }
 
@@ -104,6 +106,18 @@ export default function AnalyticsPage() {
   });
   const batchKeys = Object.keys(batches).filter((k) => k !== "__unscheduled__").sort();
   if (batches["__unscheduled__"]) batchKeys.push("__unscheduled__");
+
+  const countrySet = new Set<string>();
+  candidates.forEach((c) => {
+    if (c.country) countrySet.add(c.country);
+    if (c.country_option_2) countrySet.add(c.country_option_2);
+  });
+  const countryList = Array.from(countrySet).sort();
+  const countryCounts = countryList.map((name) => ({
+    name,
+    count: candidates.filter((c) => c.country === name || c.country_option_2 === name).length,
+  }));
+  const countryMax = Math.max(1, ...countryCounts.map((c) => c.count));
 
   return (
     <main style={{ maxWidth: 1040, margin: "0 auto", padding: "48px 32px 80px" }}>
@@ -155,7 +169,9 @@ export default function AnalyticsPage() {
                 </span>
                 <span style={{ flex: "1 1 200px", minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
-                  <div style={{ fontSize: 12, color: "#868c98" }}>{job?.title ?? "Unmatched"} · {c.country ?? "no country set"}</div>
+                  <div style={{ fontSize: 12, color: "#868c98" }}>
+                    {job?.title ?? "Unmatched"} · {c.country ?? "no country set"}{c.country_option_2 ? ` / ${c.country_option_2}` : ""}
+                  </div>
                 </span>
                 <span style={{ fontSize: 11, fontWeight: 600, color: sm.color, background: sm.bg, padding: "3px 9px", borderRadius: 10 }}>
                   {STAGE_LABEL[c.stage] ?? c.stage}
@@ -212,6 +228,23 @@ export default function AnalyticsPage() {
             <button key={s.key} onClick={() => setDrill({ type: "stage", key: s.key })} style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", marginBottom: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}><span>{s.label}</span><span style={{ fontWeight: 600 }}>{count}</span></div>
               <div style={{ height: 8, background: "#f1f2f4", borderRadius: 4, overflow: "hidden" }}><div style={{ height: "100%", borderRadius: 4, background: sm.color, width: pct }} /></div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ ...card, padding: 22, marginBottom: 24 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Applicants by country of deployment</div>
+        <div style={{ fontSize: 12, color: "#868c98", marginBottom: 16 }}>
+          Counts anyone with this country set as either Option 1 or Option 2.
+        </div>
+        {countryCounts.length === 0 && <div style={{ fontSize: 13, color: "#a1a6b0" }}>No countries set on any candidate yet.</div>}
+        {countryCounts.map((c) => {
+          const pct = Math.round((c.count / countryMax) * 100) + "%";
+          return (
+            <button key={c.name} onClick={() => setDrill({ type: "country", key: c.name })} style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", marginBottom: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}><span>{c.name}</span><span style={{ fontWeight: 600 }}>{c.count}</span></div>
+              <div style={{ height: 8, background: "#f1f2f4", borderRadius: 4, overflow: "hidden" }}><div style={{ height: "100%", borderRadius: 4, background: ACCENT, width: pct }} /></div>
             </button>
           );
         })}

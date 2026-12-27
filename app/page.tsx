@@ -92,7 +92,7 @@ export default function Dashboard() {
 
   function exportCsv() {
     const stageColumns = STAGES.flatMap((s) => [`${s.label} — Date`, `${s.label} — Link`]);
-    const header = ["Full Name", "Email", "Country", "Job Title", "Fit Score", "Recommendation", "Current Stage", "Confirmed", "Folder Created", ...stageColumns];
+    const header = ["Full Name", "Email", "Country Option 1", "Country Option 2", "Job Title", "Fit Score", "Recommendation", "Current Stage", "Confirmed", "Folder Created", ...stageColumns];
     const esc = (v: unknown) => {
       const s = String(v ?? "");
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -105,7 +105,7 @@ export default function Dashboard() {
         return [p?.stage_date ?? "", p?.link ?? ""];
       });
       return [
-        c.full_name, c.email, c.country, job?.title ?? "Unmatched", c.fit_score, c.recommendation,
+        c.full_name, c.email, c.country, c.country_option_2, job?.title ?? "Unmatched", c.fit_score, c.recommendation,
         STAGE_LABEL[c.stage] ?? c.stage, c.confirmed ? "Yes" : "No", c.folder_created ? "Yes" : "No",
         ...stageCells,
       ];
