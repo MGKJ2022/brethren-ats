@@ -11,9 +11,16 @@ import { requireAuth } from "@/lib/verifyAuth";
 //
 // This re-runs AI matching for candidates who are either:
 //   - pending (job_id is null), or
-//   - weakly matched (fit_score < 70) and still early in the pipeline
-//     (stage is resume_collected or screening) — so nobody already in
-//     orientation, medical, etc. is ever touched.
+//   - manually_assigned (just transferred to a job by a staff member, whose
+//     fit score/summary wasn't recomputed by that transfer) — cleared back
+//     to false once processed here, so it's a one-time check, not repeated
+//     every run.
+//
+// A low fit score alone is no longer, by itself, a reason to re-check someone
+// automatically — that used to also sweep in every weak-fit early-stage
+// candidate on every run, which cost more Claude calls than needed. If a
+// candidate is stuck at a weak fit, transfer them manually (which flags them
+// via manually_assigned) to get them picked up here.
 //
 // It never moves anyone automatically. A better match is written to the
 // suggested_* columns only, surfaced in the UI for a human to approve or
@@ -26,9 +33,8 @@ type CandidateRow = {
   fit_score: number | null;
   stage: string;
   resume_text: string | null;
+  manually_assigned: boolean;
 };
-
-const EARLY_STAGES = new Set(["resume_collected", "screening"]);
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
@@ -63,15 +69,14 @@ export async function POST(req: NextRequest) {
 
   const { data: candidates, error: candErr } = await supabase
     .from("candidates")
-    .select("id, job_id, fit_score, stage, resume_text")
+    .select("id, job_id, fit_score, stage, resume_text, manually_assigned")
     .not("resume_text", "is", null);
   if (candErr) return NextResponse.json({ error: candErr.message }, { status: 500 });
 
   const eligible = ((candidates ?? []) as CandidateRow[]).filter((c) => {
     if (!c.resume_text) return false;
     const pending = c.job_id === null;
-    const weakAndEarly = (c.fit_score ?? 0) < 70 && EARLY_STAGES.has(c.stage);
-    return pending || weakAndEarly;
+    return pending || c.manually_assigned;
   });
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -149,11 +154,15 @@ export async function POST(req: NextRequest) {
             suggested_ai_summary: parsed.ai_summary ?? null,
             suggested_strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 4) : [],
             suggested_gaps: Array.isArray(parsed.gaps) ? parsed.gaps.slice(0, 4) : [],
+            // This candidate has now had its one fresh post-transfer check (if
+            // that's why it was eligible) — don't keep re-checking it every run.
+            manually_assigned: false,
           })
           .eq("id", candidate.id);
         suggestions++;
       } else {
-        // No improvement found this run — clear any stale suggestion from a previous run.
+        // No improvement found this run — clear any stale suggestion from a previous run,
+        // and the manually_assigned flag, so this candidate isn't re-checked again next run.
         await supabase
           .from("candidates")
           .update({
@@ -164,6 +173,7 @@ export async function POST(req: NextRequest) {
             suggested_ai_summary: null,
             suggested_strengths: [],
             suggested_gaps: [],
+            manually_assigned: false,
           })
           .eq("id", candidate.id);
       }

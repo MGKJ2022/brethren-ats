@@ -25,6 +25,7 @@ create table if not exists candidates (
   resume_text text,                  -- full plain-text transcription of the resume portion only, extracted by Claude at upload time
   resume_link text,                  -- optional, manually-pasted link to where staff keep the original file (their own Drive/Dropbox/etc.)
   no_resume_detected boolean not null default false, -- true if the last AI parse found no actual resume content in the uploaded file
+  manually_assigned boolean not null default false, -- true right after a staff member manually transfers this candidate to a job; makes them eligible for exactly one fresh AI re-check, then cleared
   fit_score int check (fit_score between 0 and 100),
   recommendation text,
   ai_summary text,

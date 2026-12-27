@@ -187,6 +187,10 @@ export default function CandidateModal({
                   onChange={(e) =>
                     patchCandidate({
                       job_id: e.target.value || null,
+                      // Makes this candidate eligible for exactly one fresh AI
+                      // re-check next time "Re-check matches" runs, since a manual
+                      // transfer doesn't recompute their fit score/summary itself.
+                      manually_assigned: true,
                       // A manual transfer settles the question either way, so any
                       // pending "better fit" suggestion no longer needs a decision.
                       suggested_job_id: null,

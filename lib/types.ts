@@ -18,6 +18,7 @@ export type Candidate = {
   resume_text: string | null;
   resume_link: string | null;
   no_resume_detected: boolean;
+  manually_assigned: boolean;
   fit_score: number | null;
   recommendation: string | null;
   ai_summary: string | null;
