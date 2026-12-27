@@ -26,6 +26,31 @@ export default function Dashboard() {
   const [showUpload, setShowUpload] = useState(false);
   const [showUploadForJob, setShowUploadForJob] = useState<string | null>(null);
   const [collapsedBands, setCollapsedBands] = useState<Set<string>>(new Set());
+  const [rematching, setRematching] = useState(false);
+  const [rematchNote, setRematchNote] = useState("");
+
+  async function recheckMatches() {
+    setRematching(true);
+    setRematchNote("");
+    try {
+      const res = await fetch("/api/rematch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const data = await res.json();
+      if (data.error) {
+        setRematchNote(data.error);
+      } else {
+        setRematchNote(
+          data.suggestions > 0
+            ? `Found ${data.suggestions} better-fit suggestion${data.suggestions === 1 ? "" : "s"} out of ${data.processed} candidate${data.processed === 1 ? "" : "s"} checked.`
+            : `Checked ${data.processed} candidate${data.processed === 1 ? "" : "s"} — no better fits found.`
+        );
+      }
+    } catch {
+      setRematchNote("Re-check failed — try again in a moment.");
+    } finally {
+      setRematching(false);
+      load();
+    }
+  }
 
   function toggleBand(id: string) {
     setCollapsedBands((prev) => {
@@ -101,6 +126,11 @@ export default function Dashboard() {
           <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
           <div style={{ fontSize: 12, color: "#868c98" }}>{c.email ?? "no email"} · {c.country ?? "no country set"}</div>
         </span>
+        {c.suggested_job_id && (
+          <span style={{ flex: "0 0 auto", fontSize: 11, fontWeight: 600, color: "#9a6b00", background: "#fff6e0", padding: "3px 9px", borderRadius: 10, whiteSpace: "nowrap" }}>
+            💡 Better fit found
+          </span>
+        )}
         <span style={{ flex: "0 0 128px", textAlign: "right" }}>
           <span style={{ fontSize: 11, fontWeight: 600, color: sm.color, background: sm.bg, padding: "3px 9px", borderRadius: 10, whiteSpace: "nowrap" }}>
             {STAGE_LABEL[c.stage] ?? c.stage}
@@ -160,10 +190,16 @@ export default function Dashboard() {
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={exportCsv} style={btnOnDark}>Export CSV</button>
           <Link href="/analytics" style={{ ...btnOnDark, textDecoration: "none", display: "inline-block" }}>View analytics</Link>
+          <button onClick={recheckMatches} disabled={rematching} style={{ ...btnOnDark, opacity: rematching ? 0.6 : 1, cursor: rematching ? "default" : "pointer" }}>
+            {rematching ? "Checking…" : "Re-check matches"}
+          </button>
           <button onClick={() => setShowUpload(true)} style={btnOnDarkSolid}>+ Add candidate</button>
           <button onClick={() => setShowNewJob(true)} style={btnOnDarkSolid}>+ New job type</button>
         </div>
       </div>
+      {rematchNote && (
+        <div style={{ fontSize: 12, color: "rgba(255,255,255,0.85)", marginTop: -14, marginBottom: 20 }}>{rematchNote}</div>
+      )}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
         {[
@@ -203,7 +239,14 @@ export default function Dashboard() {
               {pending.map((c) => (
                 <div key={c.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", padding: "14px 18px", gap: 14, borderBottom: "1px solid #f1f2f4" }}>
                   <button onClick={() => setSelectedId(c.id)} style={{ all: "unset", flex: "1 1 220px", minWidth: 0, cursor: "pointer" }}>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
+                      {c.suggested_job_id && (
+                        <span style={{ fontSize: 11, fontWeight: 600, color: "#9a6b00", background: "#fff6e0", padding: "3px 9px", borderRadius: 10, whiteSpace: "nowrap" }}>
+                          💡 Better fit found — click to review
+                        </span>
+                      )}
+                    </div>
                     <div style={{ fontSize: 12, color: "#868c98" }}>{c.email ?? "no email"} · {c.country ?? "no country set"}</div>
                     {c.ai_summary && <div style={{ fontSize: 12, color: "#9a6b00", marginTop: 2 }}>{c.ai_summary}</div>}
                   </button>
@@ -291,6 +334,7 @@ export default function Dashboard() {
         <CandidateModal
           candidate={selectedCandidate}
           job={selectedJob}
+          jobs={jobs}
           progress={progressMap[selectedCandidate.id] ?? {}}
           onClose={() => setSelectedId(null)}
           onChanged={load}
@@ -325,13 +369,27 @@ function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
       setError("Job title is required.");
       return;
     }
-    const { error: err } = await supabase.from("jobs").insert({ title: title.trim(), description: description.trim() || null, required_skills: skills.trim() || null, status: "OPEN" });
+    const { data: newJob, error: err } = await supabase
+      .from("jobs")
+      .insert({ title: title.trim(), description: description.trim() || null, required_skills: skills.trim() || null, status: "OPEN" })
+      .select()
+      .single();
     if (err) {
       setError(err.message);
       return;
     }
     onCreated();
     onClose();
+    // Fire-and-forget: check pending/weak-fit candidates for a better fit against
+    // this new job. Never blocks the dialog from closing, and never auto-moves
+    // anyone — results show up as a review-and-approve suggestion if found.
+    // Re-runs onCreated() (the dashboard's load()) once it's done so any new
+    // suggestions show up without the user having to refresh.
+    if (newJob?.id) {
+      fetch("/api/rematch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId: newJob.id }) })
+        .then(() => onCreated())
+        .catch(() => {});
+    }
   }
 
   return (

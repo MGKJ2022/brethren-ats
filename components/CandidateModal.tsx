@@ -8,12 +8,14 @@ import type { Candidate, Job, StageProgress } from "@/lib/types";
 export default function CandidateModal({
   candidate,
   job,
+  jobs,
   progress,
   onClose,
   onChanged,
 }: {
   candidate: Candidate;
   job: Job | undefined;
+  jobs: Job[];
   progress: Record<string, StageProgress>;
   onClose: () => void;
   onChanged: () => void;
@@ -102,6 +104,36 @@ export default function CandidateModal({
     }
   }
 
+  async function approveSuggestion() {
+    await patchCandidate({
+      job_id: candidate.suggested_job_id,
+      fit_score: candidate.suggested_fit_score,
+      recommendation: candidate.suggested_recommendation,
+      ai_summary: candidate.suggested_ai_summary,
+      strengths: candidate.suggested_strengths,
+      gaps: candidate.suggested_gaps,
+      suggested_job_id: null,
+      suggested_fit_score: null,
+      suggested_confidence: null,
+      suggested_recommendation: null,
+      suggested_ai_summary: null,
+      suggested_strengths: [],
+      suggested_gaps: [],
+    });
+  }
+
+  async function dismissSuggestion() {
+    await patchCandidate({
+      suggested_job_id: null,
+      suggested_fit_score: null,
+      suggested_confidence: null,
+      suggested_recommendation: null,
+      suggested_ai_summary: null,
+      suggested_strengths: [],
+      suggested_gaps: [],
+    });
+  }
+
   return (
     <>
       <button
@@ -142,6 +174,27 @@ export default function CandidateModal({
         {deleteError && (
           <div style={{ fontSize: 12, color: "#b3261e", padding: "8px 24px", background: "#fdeceb" }}>
             Couldn&apos;t delete: {deleteError}
+          </div>
+        )}
+
+        {candidate.suggested_job_id && (
+          <div style={{ padding: "16px 24px", background: "#fff6e0", borderBottom: "1px solid #f1e3b8" }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "#9a6b00", marginBottom: 4 }}>
+              💡 Better fit found: {jobs.find((j) => j.id === candidate.suggested_job_id)?.title ?? "a job"}
+              {candidate.suggested_fit_score != null && ` — fit score ${candidate.suggested_fit_score}`}
+              {candidate.suggested_confidence ? ` (${candidate.suggested_confidence} confidence)` : ""}
+            </div>
+            {candidate.suggested_recommendation && (
+              <div style={{ fontSize: 13, color: "#51565e", marginBottom: 10 }}>{candidate.suggested_recommendation}</div>
+            )}
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={approveSuggestion} style={{ fontSize: 12, fontWeight: 600, color: "#fff", background: ACCENT, border: "none", borderRadius: 7, padding: "7px 14px", cursor: "pointer" }}>
+                Move to this job
+              </button>
+              <button onClick={dismissSuggestion} style={{ fontSize: 12, fontWeight: 600, color: "#51565e", background: "#ffffff", border: "1px solid #d9deea", borderRadius: 7, padding: "7px 14px", cursor: "pointer" }}>
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 

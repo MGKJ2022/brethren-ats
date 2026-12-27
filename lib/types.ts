@@ -24,6 +24,13 @@ export type Candidate = {
   confirmed: boolean;
   folder_created: boolean;
   created_at: string;
+  suggested_job_id: string | null;
+  suggested_fit_score: number | null;
+  suggested_confidence: "high" | "medium" | "low" | null;
+  suggested_recommendation: string | null;
+  suggested_ai_summary: string | null;
+  suggested_strengths: string[];
+  suggested_gaps: string[];
 };
 
 export type StageProgress = {

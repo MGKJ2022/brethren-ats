@@ -34,7 +34,21 @@ create table if not exists candidates (
   orientation_date date,
   confirmed boolean not null default false,
   folder_created boolean not null default false,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+
+  -- "Better fit found" suggestion — populated by the AI re-match job when a
+  -- newly-created job type (or a manual re-check) looks like a stronger fit
+  -- than this candidate's current assignment. Never applied automatically;
+  -- a human reviews and approves it from the candidate detail view, which
+  -- copies these into the real fit_score/recommendation/etc. fields and
+  -- clears them back to null.
+  suggested_job_id uuid references jobs(id) on delete set null,
+  suggested_fit_score int check (suggested_fit_score between 0 and 100),
+  suggested_confidence text check (suggested_confidence in ('high', 'medium', 'low')),
+  suggested_recommendation text,
+  suggested_ai_summary text,
+  suggested_strengths jsonb default '[]'::jsonb,
+  suggested_gaps jsonb default '[]'::jsonb
 );
 
 create index if not exists idx_candidates_job on candidates(job_id);
