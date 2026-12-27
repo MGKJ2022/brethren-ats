@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
-import { ACCENT, ACCENT_BG, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL, SCORE_BAND_ORDER, SCORE_BAND_META, groupByScoreBand } from "@/lib/constants";
+import { ACCENT, ACCENT_BG, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL, STAGES, SCORE_BAND_ORDER, SCORE_BAND_META, groupByScoreBand } from "@/lib/constants";
 import type { Job, Candidate, StageProgress } from "@/lib/types";
 import CandidateModal from "@/components/CandidateModal";
 
@@ -91,14 +91,24 @@ export default function Dashboard() {
   }, [load]);
 
   function exportCsv() {
-    const header = ["Full Name", "Email", "Country", "Job Title", "Fit Score", "Recommendation", "Stage", "Confirmed", "Folder Created"];
+    const stageColumns = STAGES.flatMap((s) => [`${s.label} — Date`, `${s.label} — Link`]);
+    const header = ["Full Name", "Email", "Country", "Job Title", "Fit Score", "Recommendation", "Current Stage", "Confirmed", "Folder Created", ...stageColumns];
     const esc = (v: unknown) => {
       const s = String(v ?? "");
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const rows = candidates.map((c) => {
       const job = jobs.find((j) => j.id === c.job_id);
-      return [c.full_name, c.email, c.country, job?.title ?? "Unmatched", c.fit_score, c.recommendation, STAGE_LABEL[c.stage] ?? c.stage, c.confirmed ? "Yes" : "No", c.folder_created ? "Yes" : "No"];
+      const progress = progressMap[c.id] ?? {};
+      const stageCells = STAGES.flatMap((s) => {
+        const p = progress[s.key];
+        return [p?.stage_date ?? "", p?.link ?? ""];
+      });
+      return [
+        c.full_name, c.email, c.country, job?.title ?? "Unmatched", c.fit_score, c.recommendation,
+        STAGE_LABEL[c.stage] ?? c.stage, c.confirmed ? "Yes" : "No", c.folder_created ? "Yes" : "No",
+        ...stageCells,
+      ];
     });
     const csv = [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
