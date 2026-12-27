@@ -190,6 +190,42 @@ export default function Dashboard() {
         </div>
       )}
 
+      {(() => {
+        const pending = candidates.filter((c) => !c.job_id);
+        if (pending.length === 0) return null;
+        return (
+          <div style={{ marginBottom: 24 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderRadius: 10, background: "#fff6e0", marginBottom: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: "#9a6b00" }}>Pending — no job match yet</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: "#9a6b00" }}>{pending.length} candidate{pending.length === 1 ? "" : "s"}</span>
+            </div>
+            <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+              {pending.map((c) => (
+                <div key={c.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", padding: "14px 18px", gap: 14, borderBottom: "1px solid #f1f2f4" }}>
+                  <button onClick={() => setSelectedId(c.id)} style={{ all: "unset", flex: "1 1 220px", minWidth: 0, cursor: "pointer" }}>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{c.full_name}</div>
+                    <div style={{ fontSize: 12, color: "#868c98" }}>{c.email ?? "no email"} · {c.country ?? "no country set"}</div>
+                    {c.ai_summary && <div style={{ fontSize: 12, color: "#9a6b00", marginTop: 2 }}>{c.ai_summary}</div>}
+                  </button>
+                  <select
+                    defaultValue=""
+                    onChange={async (e) => {
+                      if (!e.target.value) return;
+                      await supabase.from("candidates").update({ job_id: e.target.value }).eq("id", c.id);
+                      load();
+                    }}
+                    style={{ ...input, width: "auto", fontSize: 12, padding: "7px 10px" }}
+                  >
+                    <option value="">Assign to job…</option>
+                    {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {jobs.map((job) => {
         let matched = candidates.filter((c) => c.job_id === job.id);
         matched = [...matched].sort((a, b) =>
@@ -324,7 +360,7 @@ function AddCandidateDialog({
   onClose: () => void;
   onAdded: () => void;
 }) {
-  const [jobId, setJobId] = useState(initialJobId ?? jobs[0]?.id ?? "");
+  const [jobId, setJobId] = useState(initialJobId ?? "");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [country, setCountry] = useState("");
@@ -333,6 +369,7 @@ function AddCandidateDialog({
   const [busy, setBusy] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [parseNote, setParseNote] = useState("");
+  const [matchConfidence, setMatchConfidence] = useState<"high" | "medium" | "low" | null>(null);
   const [aiFields, setAiFields] = useState<{
     fit_score: number | null;
     recommendation: string | null;
@@ -357,21 +394,19 @@ function AddCandidateDialog({
     setFile(f);
     setAiFields(null);
     setParseNote("");
+    setMatchConfidence(null);
     if (!f) return;
 
     setParsing(true);
     try {
       const fileBase64 = await fileToBase64(f);
-      const job = jobs.find((j) => j.id === jobId);
       const res = await fetch("/api/parse-resume", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fileBase64,
           mediaType: f.type || "application/pdf",
-          jobTitle: job?.title ?? null,
-          jobDescription: job?.description ?? null,
-          jobSkills: job?.required_skills ?? null,
+          jobs: jobs.map((j) => ({ id: j.id, title: j.title, description: j.description, required_skills: j.required_skills })),
         }),
       });
       const data = await res.json();
@@ -388,7 +423,15 @@ function AddCandidateDialog({
           strengths: data.strengths ?? [],
           gaps: data.gaps ?? [],
         });
-        setParseNote("Parsed by AI — review the fields below before saving.");
+        setMatchConfidence(data.match_confidence ?? null);
+        if (data.matched_job_id) {
+          setJobId(data.matched_job_id);
+          const matchedJob = jobs.find((j) => j.id === data.matched_job_id);
+          setParseNote(`AI matched this to "${matchedJob?.title ?? "a job"}" — review before saving.`);
+        } else {
+          setJobId("");
+          setParseNote("AI couldn't find a confident match among your open jobs — left pending. You can assign a job manually, or leave it pending until a matching role is created.");
+        }
       }
     } catch {
       setParseNote("AI parsing failed — fill in the details manually.");
@@ -400,10 +443,6 @@ function AddCandidateDialog({
   async function submit() {
     if (!fullName.trim()) {
       setError("Candidate name is required.");
-      return;
-    }
-    if (!jobId) {
-      setError("Pick which job this candidate is for.");
       return;
     }
     setBusy(true);
@@ -424,7 +463,7 @@ function AddCandidateDialog({
       full_name: fullName.trim(),
       email: email.trim() || null,
       country: country.trim() || null,
-      job_id: jobId,
+      job_id: jobId || null,
       resume_file_path: resumeFilePath,
       stage: "resume_collected",
       fit_score: aiFields?.fit_score ?? null,
@@ -446,27 +485,28 @@ function AddCandidateDialog({
     <Overlay onClose={onClose}>
       <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Add candidate</div>
       <div style={{ fontSize: 12, color: "#868c98", marginBottom: 16 }}>
-        Attach a resume (PDF or image) and AI will try to auto-fill the fields below — review before saving. DOCX files need manual entry for now.
+        Attach a resume (PDF or image) and AI will match it to the best-fitting open job and auto-fill the fields below — review before saving. DOCX files need manual entry for now.
       </div>
-      <Field label="Which job is this for?">
-        <select value={jobId} onChange={(e) => setJobId(e.target.value)} style={input}>
-          {jobs.length === 0 && <option value="">No job types yet — create one first</option>}
-          {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
-        </select>
-      </Field>
-      <Field label="Resume file (optional)">
+      <Field label="Resume file">
         <input type="file" accept=".pdf,.docx,.jpg,.jpeg,.png" onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)} />
       </Field>
       {parsing && <div style={{ fontSize: 12, color: ACCENT, marginBottom: 12 }}>Parsing resume with AI…</div>}
       {!parsing && parseNote && (
-        <div style={{ fontSize: 12, color: aiFields ? "#2f6b39" : "#9a6b00", marginBottom: 12 }}>{parseNote}</div>
+        <div style={{ fontSize: 12, color: aiFields?.fit_score != null ? "#2f6b39" : "#9a6b00", marginBottom: 12 }}>{parseNote}</div>
       )}
       {aiFields?.fit_score != null && (
         <div style={{ fontSize: 12, color: "#868c98", marginBottom: 12 }}>
           AI fit score: <strong style={{ color: ACCENT }}>{aiFields.fit_score}</strong>
+          {matchConfidence ? ` (${matchConfidence} confidence)` : ""}
           {aiFields.recommendation ? ` — ${aiFields.recommendation}` : ""}
         </div>
       )}
+      <Field label="Which job is this for?">
+        <select value={jobId} onChange={(e) => setJobId(e.target.value)} style={input}>
+          <option value="">Pending — no job assigned yet</option>
+          {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+        </select>
+      </Field>
       <Field label="Full name"><input value={fullName} onChange={(e) => setFullName(e.target.value)} style={input} /></Field>
       <Field label="Email"><input value={email} onChange={(e) => setEmail(e.target.value)} style={input} /></Field>
       <Field label="Country (deployment)"><input value={country} onChange={(e) => setCountry(e.target.value)} style={input} placeholder="Leave blank if unknown" /></Field>
