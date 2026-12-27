@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
+import { requireAuth } from "@/lib/verifyAuth";
 
 // POST /api/rematch
 // Body: { jobId?: string }  — jobId is the job that was just created (if this
@@ -30,6 +31,9 @@ type CandidateRow = {
 const EARLY_STAGES = new Set(["resume_collected", "screening"]);
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return NextResponse.json({ error: auth.message }, { status: auth.status });
+
   let jobId: string | undefined;
   try {
     const body = await req.json();

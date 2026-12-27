@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { requireAuth } from "@/lib/verifyAuth";
 
 // POST /api/parse-resume
 // Body: { fileBase64: string, mediaType: string, jobs: { id: string, title: string, description: string|null, required_skills: string|null }[] }
@@ -55,6 +56,9 @@ function placeholder(reason: string): ParsedResume {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return NextResponse.json({ error: auth.message }, { status: auth.status });
+
   const { fileBase64, mediaType, jobs } = (await req.json()) as {
     fileBase64: string;
     mediaType: string;

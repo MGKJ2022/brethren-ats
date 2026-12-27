@@ -116,21 +116,21 @@ alter table jobs enable row level security;
 alter table candidates enable row level security;
 alter table candidate_stage_progress enable row level security;
 
--- TEMPORARY policy, open to anyone holding the app's anon key — which right
--- now is anyone who can load the website, since there's no login screen yet.
--- This is fine for an internal test/prototype phase but MUST be tightened
--- (to auth.role() = 'authenticated', once Supabase Auth + a login screen
--- are added) before real candidate data — especially passport, medical, or
--- visa documents — goes into this database.
-create policy "temporary open access - jobs" on jobs
-  for all using (true) with check (true);
-create policy "temporary open access - candidates" on candidates
-  for all using (true) with check (true);
-create policy "temporary open access - progress" on candidate_stage_progress
-  for all using (true) with check (true);
+-- Requires a signed-in Supabase Auth session (any logged-in staff account —
+-- there's no role distinction yet, everyone who can log in has equal
+-- access). Anyone without a valid session, including someone who just has
+-- the public anon key, is blocked at the database level, not just by the
+-- app's UI. See migrations/005_require_auth.sql for the upgrade path from
+-- the old fully-open policies.
+create policy "staff full access - jobs" on jobs
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+create policy "staff full access - candidates" on candidates
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+create policy "staff full access - progress" on candidate_stage_progress
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
 
--- Same temporary openness for the "resumes" storage bucket — needed so the
--- app's upload feature works before a login screen exists. Tighten this
--- alongside the policies above once Supabase Auth is added.
-create policy "temporary open access - resumes storage" on storage.objects
-  for all using (bucket_id = 'resumes') with check (bucket_id = 'resumes');
+-- Same rule for the "resumes" storage bucket (still holds legacy files from
+-- before resumes stopped being persisted to storage).
+create policy "staff full access - resumes storage" on storage.objects
+  for all using (bucket_id = 'resumes' and auth.role() = 'authenticated')
+  with check (bucket_id = 'resumes' and auth.role() = 'authenticated');

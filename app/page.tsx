@@ -3,10 +3,11 @@
 import { useEffect, useState, useCallback } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase, authHeader } from "@/lib/supabaseClient";
 import { ACCENT, ACCENT_BG, GREEN_BG, stageMeta, tierOf, BADGE_TIER, STAGE_LABEL, STAGES, SCORE_BAND_ORDER, SCORE_BAND_META, groupByScoreBand } from "@/lib/constants";
 import type { Job, Candidate, StageProgress } from "@/lib/types";
 import CandidateModal from "@/components/CandidateModal";
+import AuthGate from "@/components/AuthGate";
 
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
   OPEN: { bg: GREEN_BG, color: "#2f6b39" },
@@ -15,6 +16,14 @@ const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
 };
 
 export default function Dashboard() {
+  return (
+    <AuthGate>
+      <DashboardInner />
+    </AuthGate>
+  );
+}
+
+function DashboardInner() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [progressMap, setProgressMap] = useState<Record<string, Record<string, StageProgress>>>({});
@@ -33,7 +42,11 @@ export default function Dashboard() {
     setRematching(true);
     setRematchNote("");
     try {
-      const res = await fetch("/api/rematch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const res = await fetch("/api/rematch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({}),
+      });
       const data = await res.json();
       if (data.error) {
         setRematchNote(data.error);
@@ -205,6 +218,7 @@ export default function Dashboard() {
           </button>
           <button onClick={() => setShowUpload(true)} style={btnOnDarkSolid}>+ Add candidate</button>
           <button onClick={() => setShowNewJob(true)} style={btnOnDarkSolid}>+ New job type</button>
+          <button onClick={() => supabase.auth.signOut()} style={btnOnDark}>Log out</button>
         </div>
       </div>
       {rematchNote && (
@@ -396,9 +410,11 @@ function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
     // Re-runs onCreated() (the dashboard's load()) once it's done so any new
     // suggestions show up without the user having to refresh.
     if (newJob?.id) {
-      fetch("/api/rematch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId: newJob.id }) })
-        .then(() => onCreated())
-        .catch(() => {});
+      authHeader().then((auth) => {
+        fetch("/api/rematch", { method: "POST", headers: { "Content-Type": "application/json", ...auth }, body: JSON.stringify({ jobId: newJob.id }) })
+          .then(() => onCreated())
+          .catch(() => {});
+      });
     }
   }
 
@@ -472,7 +488,7 @@ function AddCandidateDialog({
       const fileBase64 = await fileToBase64(f);
       const res = await fetch("/api/parse-resume", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
         body: JSON.stringify({
           fileBase64,
           mediaType: f.type || "application/pdf",

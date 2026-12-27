@@ -6,12 +6,21 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { ACCENT, ACCENT_BG, GREEN, GREEN_BG, STAGES, STAGE_LABEL, tierOf, BADGE_TIER, stageMeta } from "@/lib/constants";
 import type { Job, Candidate, StageProgress } from "@/lib/types";
+import AuthGate from "@/components/AuthGate";
 
 type Drill = { type: "stage" | "job" | "tier" | "batch" | "active" | "country"; key: string | null };
 
 const card: CSSProperties = { background: "#fff", border: "1px solid #e1e5ee", borderRadius: 12, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" };
 
 export default function AnalyticsPage() {
+  return (
+    <AuthGate>
+      <AnalyticsPageInner />
+    </AuthGate>
+  );
+}
+
+function AnalyticsPageInner() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [progressMap, setProgressMap] = useState<Record<string, Record<string, StageProgress>>>({});
