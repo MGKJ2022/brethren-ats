@@ -32,6 +32,7 @@ function DashboardInner() {
   const [sortBy, setSortBy] = useState<"fitScore" | "country">("fitScore");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showNewJob, setShowNewJob] = useState(false);
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [showUploadForJob, setShowUploadForJob] = useState<string | null>(null);
   const [collapsedBands, setCollapsedBands] = useState<Set<string>>(new Set());
@@ -308,6 +309,9 @@ function DashboardInner() {
               <span style={{ fontSize: 13, fontWeight: 700 }}>{job.title}</span>
               <span style={{ fontSize: 12, fontWeight: 600, color: s.color, background: s.bg, padding: "2px 8px", borderRadius: 10 }}>{job.status}</span>
               <span style={{ fontSize: 12, fontWeight: 600, color: "#868c98" }}>{matched.length} matched</span>
+              <button onClick={() => setEditingJob(job)} style={{ fontSize: 12, fontWeight: 600, color: ACCENT, background: "transparent", border: "none", cursor: "pointer", padding: "2px 4px" }}>
+                Edit
+              </button>
               <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
                 <button onClick={() => setSortBy("fitScore")} style={sortBtn(sortBy === "fitScore")}>Sort: Fit score</button>
                 <button onClick={() => setSortBy("country")} style={sortBtn(sortBy === "country")}>Sort: Country</button>
@@ -366,6 +370,7 @@ function DashboardInner() {
       )}
 
       {showNewJob && <NewJobDialog onClose={() => setShowNewJob(false)} onCreated={load} />}
+      {editingJob && <EditJobDialog job={editingJob} onClose={() => setEditingJob(null)} onSaved={load} />}
       {showUpload && <AddCandidateDialog jobs={jobs} onClose={() => setShowUpload(false)} onAdded={load} />}
       {showUploadForJob && (
         <AddCandidateDialog jobs={jobs} initialJobId={showUploadForJob} onClose={() => setShowUploadForJob(null)} onAdded={load} />
@@ -427,6 +432,73 @@ function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
       {error && <div style={{ fontSize: 13, color: "#b3261e", marginBottom: 8 }}>{error}</div>}
       <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
         <button onClick={submit} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>Add job type</button>
+        <button onClick={onClose} style={{ background: "transparent", color: "#51565e", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>Cancel</button>
+      </div>
+    </Overlay>
+  );
+}
+
+function EditJobDialog({
+  job,
+  onClose,
+  onSaved,
+}: {
+  job: Job;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [title, setTitle] = useState(job.title);
+  const [description, setDescription] = useState(job.description ?? "");
+  const [skills, setSkills] = useState(job.required_skills ?? "");
+  const [status, setStatus] = useState(job.status);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!title.trim()) {
+      setError("Job title is required.");
+      return;
+    }
+    setBusy(true);
+    const { error: err } = await supabase
+      .from("jobs")
+      .update({
+        title: title.trim(),
+        description: description.trim() || null,
+        required_skills: skills.trim() || null,
+        status,
+      })
+      .eq("id", job.id);
+    setBusy(false);
+    if (err) {
+      setError(err.message);
+      return;
+    }
+    onSaved();
+    onClose();
+  }
+
+  return (
+    <Overlay onClose={onClose}>
+      <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Edit job type</div>
+      <div style={{ fontSize: 12, color: "#868c98", marginBottom: 16 }}>
+        This only updates the job&apos;s own details — it doesn&apos;t re-check already-matched candidates against the new wording. Use &quot;Re-check matches&quot; afterward if you want that.
+      </div>
+      <Field label="Job title"><input value={title} onChange={(e) => setTitle(e.target.value)} style={input} /></Field>
+      <Field label="Description"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} style={{ ...input, resize: "vertical" }} /></Field>
+      <Field label="Required skills (comma-separated)"><input value={skills} onChange={(e) => setSkills(e.target.value)} style={input} /></Field>
+      <Field label="Status">
+        <select value={status} onChange={(e) => setStatus(e.target.value as Job["status"])} style={input}>
+          <option value="OPEN">OPEN</option>
+          <option value="PAUSED">PAUSED</option>
+          <option value="CLOSED">CLOSED</option>
+        </select>
+      </Field>
+      {error && <div style={{ fontSize: 13, color: "#b3261e", marginBottom: 8 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+        <button disabled={busy} onClick={submit} style={{ background: ACCENT, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer", opacity: busy ? 0.6 : 1 }}>
+          {busy ? "Saving…" : "Save changes"}
+        </button>
         <button onClick={onClose} style={{ background: "transparent", color: "#51565e", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }}>Cancel</button>
       </div>
     </Overlay>
