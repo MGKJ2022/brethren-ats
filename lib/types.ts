@@ -12,6 +12,7 @@ export type Candidate = {
   job_id: string | null;
   full_name: string;
   email: string | null;
+  phone: string | null;
   country: string | null;
   country_option_2: string | null;
   resume_file_path: string | null;

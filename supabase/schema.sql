@@ -19,6 +19,7 @@ create table if not exists candidates (
   job_id uuid references jobs(id) on delete set null,
   full_name text not null,
   email text,
+  phone text,                        -- optional, manually-entered or AI-extracted contact phone number
   country text,                      -- country of deployment, option 1; validate against `countries` below
   country_option_2 text,             -- country of deployment, option 2 (optional, can be added later)
   resume_file_path text,             -- legacy: path in Supabase Storage bucket "resumes" (no longer written for new candidates)

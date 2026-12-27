@@ -20,6 +20,8 @@ export default function CandidateModal({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const [emailInput, setEmailInput] = useState(candidate.email ?? "");
+  const [phoneInput, setPhoneInput] = useState(candidate.phone ?? "");
   const [countryInput, setCountryInput] = useState(candidate.country ?? "");
   const [countryError, setCountryError] = useState("");
   const [country2Input, setCountry2Input] = useState(candidate.country_option_2 ?? "");
@@ -256,7 +258,30 @@ export default function CandidateModal({
         <div style={{ display: "flex", flexWrap: "wrap", overflowY: "auto" }}>
           <div style={{ flex: "1 1 280px", minWidth: 260, padding: "22px 24px", borderRight: "1px solid #f1f2f4" }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: "#868c98", textTransform: "uppercase", marginBottom: 8 }}>Contact</div>
-            <div style={{ fontSize: 13, marginBottom: 14 }}>{candidate.email ?? "no email on file"}</div>
+
+            <label style={{ fontSize: 11, color: "#868c98", display: "block", marginBottom: 4 }}>
+              Email <span style={{ fontWeight: 400, color: "#a1a6b0" }}>(optional — some resumes don&apos;t include one)</span>
+            </label>
+            <input
+              type="email"
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              onBlur={() => patchCandidate({ email: emailInput.trim() || null })}
+              placeholder="candidate@example.com"
+              style={{ fontSize: 13, padding: "6px 9px", border: "1px solid #d7d9de", borderRadius: 7, width: "100%", maxWidth: 240, marginBottom: 14, boxSizing: "border-box" }}
+            />
+
+            <label style={{ fontSize: 11, color: "#868c98", display: "block", marginBottom: 4 }}>
+              Phone <span style={{ fontWeight: 400, color: "#a1a6b0" }}>(optional — some resumes don&apos;t include one)</span>
+            </label>
+            <input
+              type="text"
+              value={phoneInput}
+              onChange={(e) => setPhoneInput(e.target.value)}
+              onBlur={() => patchCandidate({ phone: phoneInput.trim() || null })}
+              placeholder="+63 912 345 6789"
+              style={{ fontSize: 13, padding: "6px 9px", border: "1px solid #d7d9de", borderRadius: 7, width: "100%", maxWidth: 240, marginBottom: 14, boxSizing: "border-box" }}
+            />
 
             <label style={{ fontSize: 11, color: "#868c98", display: "block", marginBottom: 4 }}>
               Country of deployment — Option 1 <span style={{ fontWeight: 400, color: "#a1a6b0" }}>(type to search, must match a real country)</span>

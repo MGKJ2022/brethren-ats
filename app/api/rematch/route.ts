@@ -142,6 +142,11 @@ export async function POST(req: NextRequest) {
         matchedJobId !== null &&
         matchedJobId !== candidate.job_id &&
         (isPending || (newFitScore ?? 0) > (candidate.fit_score ?? 0) + 5);
+      // A manually-transferred candidate whose fresh check agrees their current
+      // job is the right one — there's no "better fit" to suggest, but the live
+      // score/summary is still stale from whatever job they were in before the
+      // transfer, so refresh it directly instead of leaving it untouched.
+      const confirmsCurrentJob = candidate.manually_assigned && matchedJobId !== null && matchedJobId === candidate.job_id;
 
       if (isMeaningfulImprovement) {
         await supabase
@@ -160,6 +165,25 @@ export async function POST(req: NextRequest) {
           })
           .eq("id", candidate.id);
         suggestions++;
+      } else if (confirmsCurrentJob) {
+        await supabase
+          .from("candidates")
+          .update({
+            fit_score: newFitScore,
+            recommendation: parsed.recommendation ?? null,
+            ai_summary: parsed.ai_summary ?? null,
+            strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 4) : [],
+            gaps: Array.isArray(parsed.gaps) ? parsed.gaps.slice(0, 4) : [],
+            suggested_job_id: null,
+            suggested_fit_score: null,
+            suggested_confidence: null,
+            suggested_recommendation: null,
+            suggested_ai_summary: null,
+            suggested_strengths: [],
+            suggested_gaps: [],
+            manually_assigned: false,
+          })
+          .eq("id", candidate.id);
       } else {
         // No improvement found this run — clear any stale suggestion from a previous run,
         // and the manually_assigned flag, so this candidate isn't re-checked again next run.

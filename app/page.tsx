@@ -106,7 +106,7 @@ function DashboardInner() {
 
   function exportCsv() {
     const stageColumns = STAGES.flatMap((s) => [`${s.label} — Date`, `${s.label} — Link`]);
-    const header = ["Full Name", "Email", "Country Option 1", "Country Option 2", "Job Title", "Fit Score", "Recommendation", "Current Stage", "Confirmed", "Folder Created", ...stageColumns];
+    const header = ["Full Name", "Email", "Phone", "Country Option 1", "Country Option 2", "Job Title", "Fit Score", "Recommendation", "Current Stage", "Confirmed", "Folder Created", ...stageColumns];
     const esc = (v: unknown) => {
       const s = String(v ?? "");
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -119,7 +119,7 @@ function DashboardInner() {
         return [p?.stage_date ?? "", p?.link ?? ""];
       });
       return [
-        c.full_name, c.email, c.country, c.country_option_2, job?.title ?? "Unmatched", c.fit_score, c.recommendation,
+        c.full_name, c.email, c.phone, c.country, c.country_option_2, job?.title ?? "Unmatched", c.fit_score, c.recommendation,
         STAGE_LABEL[c.stage] ?? c.stage, c.confirmed ? "Yes" : "No", c.folder_created ? "Yes" : "No",
         ...stageCells,
       ];
@@ -519,6 +519,7 @@ function AddCandidateDialog({
   const [jobId, setJobId] = useState(initialJobId ?? "");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [country, setCountry] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -586,6 +587,7 @@ function AddCandidateDialog({
       } else {
         if (data.full_name) setFullName(data.full_name);
         if (data.email) setEmail(data.email);
+        if (data.phone) setPhone(data.phone);
         if (data.country) setCountry(data.country);
         setAiFields({
           fit_score: data.fit_score ?? null,
@@ -628,6 +630,7 @@ function AddCandidateDialog({
     const { error: insertErr } = await supabase.from("candidates").insert({
       full_name: fullName.trim(),
       email: email.trim() || null,
+      phone: phone.trim() || null,
       country: country.trim() || null,
       job_id: jobId || null,
       resume_text: aiFields?.resume_text ?? null,
@@ -677,6 +680,7 @@ function AddCandidateDialog({
       </Field>
       <Field label="Full name"><input value={fullName} onChange={(e) => setFullName(e.target.value)} style={input} /></Field>
       <Field label="Email"><input value={email} onChange={(e) => setEmail(e.target.value)} style={input} /></Field>
+      <Field label="Phone"><input value={phone} onChange={(e) => setPhone(e.target.value)} style={input} placeholder="Leave blank if unknown" /></Field>
       <Field label="Country (deployment)"><input value={country} onChange={(e) => setCountry(e.target.value)} style={input} placeholder="Leave blank if unknown" /></Field>
       {error && <div style={{ fontSize: 13, color: "#b3261e", marginBottom: 8 }}>{error}</div>}
       <div style={{ display: "flex", gap: 10, marginTop: 8 }}>

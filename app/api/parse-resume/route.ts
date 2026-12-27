@@ -20,6 +20,7 @@ import { requireAuth } from "@/lib/verifyAuth";
 type ParsedResume = {
   full_name: string | null;
   email: string | null;
+  phone: string | null;
   country: string | null;
   matched_job_id: string | null;
   match_confidence: "high" | "medium" | "low" | null;
@@ -41,6 +42,7 @@ function placeholder(reason: string): ParsedResume {
   return {
     full_name: null,
     email: null,
+    phone: null,
     country: null,
     matched_job_id: null,
     match_confidence: null,
@@ -99,10 +101,10 @@ export async function POST(req: NextRequest) {
       "ONLY the resume/CV portion (work experience, education, skills, contact info) for everything below. " +
       "Ignore cover-letter prose, certificate/diploma pages, ID scans, and any other non-resume content.\n\n" +
       "Return ONLY a single JSON object, no other text, with exactly these keys:\n" +
-      '{"no_resume_detected": boolean, "full_name": string, "email": string|null, "country": string|null, ' +
-      '"matched_job_id": string|null, "match_confidence": "high"|"medium"|"low"|null, "fit_score": number|null, ' +
-      '"recommendation": string, "ai_summary": string, "strengths": string[], "gaps": string[], ' +
-      '"resume_text": string}\n\n' +
+      '{"no_resume_detected": boolean, "full_name": string, "email": string|null, "phone": string|null, ' +
+      '"country": string|null, "matched_job_id": string|null, "match_confidence": "high"|"medium"|"low"|null, ' +
+      '"fit_score": number|null, "recommendation": string, "ai_summary": string, "strengths": string[], ' +
+      '"gaps": string[], "resume_text": string}\n\n' +
       "Here is the list of currently open job types to match this candidate against:\n" +
       (jobList || "(no open job types yet)") +
       "\n\n" +
@@ -110,7 +112,8 @@ export async function POST(req: NextRequest) {
       "- no_resume_detected: true if the file contains NO actual resume/CV content at all (e.g. it's only a " +
       "cover letter, or only certificates). If true, every other field should be null/empty except resume_text " +
       "(leave resume_text as an empty string in that case too) — don't guess or fabricate resume content.\n" +
-      "- full_name and email come straight from the resume text.\n" +
+      "- full_name, email, and phone come straight from the resume text — phone is null if no phone number is " +
+      "stated anywhere in the resume, which is common; don't fabricate one.\n" +
       "- country is the candidate's country of deployment interest ONLY if explicitly stated in the resume " +
       "(e.g. a stated preference or current OFW deployment location). If not stated, use null — do not guess " +
       "from nationality, address, or phone number.\n" +
@@ -162,6 +165,7 @@ export async function POST(req: NextRequest) {
     const response: ParsedResume = {
       full_name: noResumeDetected ? null : parsed.full_name ?? null,
       email: noResumeDetected ? null : parsed.email ?? null,
+      phone: noResumeDetected ? null : parsed.phone ?? null,
       country: noResumeDetected ? null : parsed.country ?? null,
       matched_job_id: noResumeDetected ? null : matchedJobId,
       match_confidence: !noResumeDetected && matchedJobId ? parsed.match_confidence ?? null : null,
