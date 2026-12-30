@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { createClient } from "@supabase/supabase-js";
 import { requireAuth } from "@/lib/verifyAuth";
+import { supabaseAsUser } from "@/lib/supabaseServerClient";
 
 // POST /api/rematch
 // Body: { jobId?: string }  — jobId is the job that was just created (if this
@@ -52,9 +52,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "AI re-matching isn't connected yet (no ANTHROPIC_API_KEY configured)." }, { status: 200 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-  const supabase = createClient(supabaseUrl, supabaseAnonKey);
+  // Carries the caller's own session, so these queries are seen as
+  // 'authenticated' under RLS instead of silently returning nothing.
+  const supabase = supabaseAsUser(auth.token);
 
   const { data: jobs, error: jobsErr } = await supabase
     .from("jobs")
